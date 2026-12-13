@@ -13,6 +13,12 @@
 
 | 深刻度 | 概要 | 該当箇所 | 根拠ドキュメント |
 | :--- | :--- | :--- | :--- |
+| 🔴 高 | C ドライブの空き 17GB（97%）。会話記録 `projects/` が 15GB（lite-movie-creator だけで 12.8GB、1 件最大 1.0GB）。退避か `cleanupPeriodDays` の短縮かは本人判断 | `projects/`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
+| 🟡 中 | PowerShell ツールで打った git commit / push は秘密情報の検査を通らない（block-secrets.sh は Bash ツールだけに登録。主シェルは PowerShell）。PowerShell 用の検査を作るかは本人判断 | `settings.json` の hooks、`hooks/block-ps-destructive.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 🔵 低 | 秘密情報の検査・削除ガードの細部: `bash -c "git ..."`・`cd "$VAR"`・設定だけで変えた push の行き先・同じコマンドの git reset は見ない／引用符や heredoc の中の区切りで多めに反応する／`rm -r $(..) -f` と変数の `-f` は見ない／検査中の `git add` が cd 先の `.gitattributes` のフィルタを動かす | `hooks/block-secrets.sh`, `hooks/git-command-common.sh`, `hooks/block-rm.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 🔵 低 | フックの試験台本（176 件）が作業用フォルダにしか無い。`hooks/tests/` に残してフック変更時に流すかは本人判断 | `hooks/` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 🔵 低 | 確認なしで使える許可に `publish_files`（ファイルを Artifact として公開）と X（x.com）のブラウザ操作がある（プラグインの自動レビューの指摘）。残すかは本人判断 | `settings.json` の permissions.allow | — |
+| 🔵 低 | コマンド記録 108MB・切り替え無し・伏せ字 3 種のみ／通知モジュール未導入で通知が出ない／文書に無い deny パス形式 | `hooks/log-bash.sh`, `hooks/notify.sh`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
 | 🟡 中 | memory 退避先の GitHub に、トークン入りの消した commit が SHA 指定で残っている。元のプロジェクトのリポジトリ履歴にも同じトークンがある（作り直すか、リポジトリを作り直すかは本人判断） | 退避先リポジトリ／元プロジェクトのリポジトリ | [improvement_list/2026-10-27_memory-backup.md](improvement_list/2026-10-27_memory-backup.md) |
 | 🔵 低 | memory 退避スクリプトの様子見の指摘7件（大幅な減少で止まらない、1件の秘密で全体が止まる、同時実行への備えなし など） | `scripts/memory-backup.sh`, `hooks/dependabot-alerts.sh` | [improvement_list/2026-10-27_memory-backup.md](improvement_list/2026-10-27_memory-backup.md) |
 <!-- 例: | 🔴 高 | API キーがログに出力される | src/api/client.ts | improvement_list/2026-06-11_security-audit.md -->
@@ -23,6 +29,10 @@
 
 | 完了日 | 概要 | 記録 |
 | :--- | :--- | :--- |
+| 2026-12-13 | コミット時のフック 2 本が実コミットの 64% で動かなかった件、計画モードの誘導が届かない件、削除ガードの抜け道（Bash 側。PowerShell 側は本人判断で対象外）、`.gitignore` の追加。秘密情報の検査が見ていなかった形（同じコマンドの git init、`git commit <path>`、上流以外への push）も追加で対応 | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 2026-12-13 | 約 6 週間分の未コミット（11/04〜）を中身ごとに 6 つのコミットに分けて公開リポジトリへ push（本人承認） | git の履歴（Dependabot・CLAUDE.md と設定・tech-versions・プラグイン・フック修正） |
+| 2026-12-13 | tech-versions の Node.js・Python の行が 10 月で止まっていた件（世代の変化に追従する取り方へ） | [improvement_list/2026-12-13_tech-versions-generation.md](improvement_list/2026-12-13_tech-versions-generation.md) |
+| 2026-12-13 | ハーネス点検（調査のみ） | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
 | 2026-10-27 | 各プロジェクトの memory を非公開リポジトリへ毎日退避する仕組みを追加 | [improvement_list/2026-10-27_memory-backup.md](improvement_list/2026-10-27_memory-backup.md) |
 | 2026-10-27 | 週次 Dependabot メールの無人 Claude から Bash 等の道具を外した | [improvement_list/2026-10-27_dependabot-weekly-restrict-tools.md](improvement_list/2026-10-27_dependabot-weekly-restrict-tools.md) |
 <!-- 例: | 2026-06-11 | セキュリティ監査の指摘対応 | improvement_list/2026-06-11_security-audit.md -->

@@ -32,8 +32,26 @@ plugins/install-counts-cache.json
 security/
 
 # 手動コピー由来の誤生成ファイル（残置するが追跡しない）
-/CLAUDE - コピー.md
-/CLAUDE - コピー (2).md
+/CLAUDE - コピー*.md
+
+# 手作業のバックアップ（settings.json.bak-20261125、CLAUDE.md.bak_20260905、*.sh.bak など）
+*.bak
+*.bak-*
+*.bak_*
+
+# Claude Code が実行中に作るファイル（2026-12-13 時点。このリポジトリは公開なので、git add -A で載らないようにする）
+# 先頭の / で、このリポジトリの直下だけに当てる（agents/state/ のような下の階層は無視しない）
+/session-env/
+/state/
+/plugins/data/
+/plugins/store/
+/plugins/synced/
+/plugins/plugin-directory-cache-v2.json
+/policy-limits.json
+/policy-limits.json.*
+/remote-settings.json
+/remote-settings.json.*
+/.last-update-result.json
 
 # Machine-specific config (template only)
 channels/telegram/access.json
