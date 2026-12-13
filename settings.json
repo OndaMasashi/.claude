@@ -38,7 +38,9 @@
       "mcp__suno__audio-wait",
       "mcp__suno__audio-create",
       "mcp__claude_ai_Google_Drive__get_file_metadata",
-      "ClaudeInChromeDomain(drive.usercontent.google.com)"
+      "ClaudeInChromeDomain(drive.usercontent.google.com)",
+      "Skill(updmd)",
+      "Skill(commit)"
     ],
     "deny": [
       "Read(//**/.env)",

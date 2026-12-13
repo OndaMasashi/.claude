@@ -17,10 +17,14 @@ Claude Code のグローバル設定（`~/.claude/`）を複数マシン間で�
 | [skills-catalog.md](skills-catalog.md) | 利用可能なスキル一覧 |
 | [tech-versions.md](tech-versions.md) | FW・ライブラリ・ランタイムの最新版リスト（週次自動更新） |
 | [tech-versions-sources.tsv](tech-versions-sources.tsv) | 上記の取得ソース定義 |
+| [guides/](guides/) | Claude が場面に応じて読む手引き（計画モードの手順・MCP の置き場所・並列化の手段・NG ワード・ML 開発）。どれをいつ読むかは CLAUDE.md の表 |
 | [hooks/](hooks/) | 各種イベントフック |
 | [commands/](commands/) | カスタムスラッシュコマンド |
-| [scripts/](scripts/) | メンテナンススクリプト |
+| [agents/](agents/) | カスタムサブエージェントの定義 |
+| [scripts/](scripts/) | メンテナンススクリプト（`lib/` は週次集計の部品） |
 | [plugins/](plugins/) | 有効プラグイン・ブロックリストのメタデータ |
+| [ROADMAP.md](ROADMAP.md) | このリポジトリ自身の今後のタスク一覧 |
+| [improvement_list/](improvement_list/) | 改修・調査の記録（1 計画 = 1 ファイル） |
 
 詳細な運用ルール・各ファイルの内容は [CLAUDE.md](CLAUDE.md) および各ファイル冒頭のコメントを参照。
 
@@ -43,6 +47,7 @@ git clone https://github.com/OndaMasashi/.claude.git ~/.claude
 ### 依存ツール
 
 - git / bash / jq — フック実行に必須（Windows は Git Bash 推奨）
+- gh — Dependabot の起動時通知と週次集計用
 - npm / python — `tech-versions` 自動更新 / 一部フック用
 - powershell — デスクトップ通知用（Windows のみ）
 
@@ -50,6 +55,13 @@ git clone https://github.com/OndaMasashi/.claude.git ~/.claude
 
 `tech-versions.md` の週次自動更新を有効化する場合、Windows タスクスケジューラから
 `bash ~/.claude/scripts/update-tech-versions.sh` を毎週日曜 00:00 に実行するよう設定する。
+
+このマシンでは、ほかに次の 2 つもタスクスケジューラで動かしている（新規マシンでも同様に登録する）:
+
+| タスク名 | スクリプト | 間隔 |
+| :--- | :--- | :--- |
+| DependabotWeekly | `scripts/dependabot-weekly.sh`（全リポジトリのアラートを集計してメール） | 毎週土曜 09:00 |
+| ClaudeMemoryBackup | `scripts/memory-backup.sh`（各プロジェクトの memory を非公開リポジトリへ退避） | 毎日 12:00 |
 
 ## 機密情報の取り扱い
 

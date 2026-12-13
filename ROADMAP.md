@@ -13,13 +13,13 @@
 
 | 深刻度 | 概要 | 該当箇所 | 根拠ドキュメント |
 | :--- | :--- | :--- | :--- |
-| 🔴 高 | C ドライブの空き 17GB（97%）。会話記録 `projects/` が 15GB（lite-movie-creator だけで 12.8GB、1 件最大 1.0GB）。退避か `cleanupPeriodDays` の短縮かは本人判断 | `projects/`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
+| 🔴 高 | C ドライブの空き 17GB（97%）。会話記録 `projects/` が 15GB（lite-movie-creator だけで 12.8GB、1 件最大 1.0GB）。退避か `cleanupPeriodDays` の短縮かは本人判断（2026-12-13 の本人判断: 今はそのまま） | `projects/`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
 | 🟡 中 | PowerShell ツールで打った git commit / push は秘密情報の検査を通らない（block-secrets.sh は Bash ツールだけに登録。主シェルは PowerShell）。PowerShell 用の検査を作るかは本人判断 | `settings.json` の hooks、`hooks/block-ps-destructive.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 🟡 中 | 秘密情報の検査が、引用符や空白で git の形を崩した書き方を見落とす（2026-12-14 のプラグインの自動レビュー 4 件: `git "commit"`、`"GIT_DIR=a b" git commit`、`GIT_"DIR"=x`、行頭の `(` の前のタブ）。わざと崩した場合だけの穴。案: 引用符の外に git と commit / push の語があるのに git の断片として読めなければ確認を求める（最後の受け皿）、タブも数える | `hooks/block-secrets.sh`, `hooks/git-command-common.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 🔵 低 | 秘密情報の検査・削除ガードの細部: `bash -c "git ..."`・設定だけで変えた push の行き先・同じコマンドの git reset は見ない／引用符や heredoc の中の区切りで多めに反応する／`rm -r $(..) -f` と変数の `-f` は見ない／検査の前の rev-parse 等が cd 先の .git/config の include（共有フォルダのパス）を読みうる（未実測）／コマンド置換の中の cd が外へ漏れる | `hooks/block-secrets.sh`, `hooks/git-command-common.sh`, `hooks/block-rm.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
-| 🔵 低 | フックの試験台本（176 件）が作業用フォルダにしか無い。`hooks/tests/` に残してフック変更時に流すかは本人判断 | `hooks/` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 🔵 低 | フックの試験台本（214 件）が作業用フォルダにしか無い。`hooks/tests/` に残してフック変更時に流すかは本人判断 | `hooks/` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 🔵 低 | 確認なしで使える許可に `publish_files`（ファイルを Artifact として公開）と X（x.com）のブラウザ操作がある（プラグインの自動レビューの指摘）。残すかは本人判断 | `settings.json` の permissions.allow | — |
-| 🔵 低 | コマンド記録 108MB・切り替え無し・伏せ字 3 種のみ／通知モジュール未導入で通知が出ない／文書に無い deny パス形式 | `hooks/log-bash.sh`, `hooks/notify.sh`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
+| 🔵 低 | コマンド記録 108MB・切り替え無し・伏せ字 3 種のみ／通知モジュール未導入で通知が出ない／settings.json の deny の `Write(...)` 6 行は判定に使われない（Claude Code の警告。`Edit(...)` 行が全部の書き換えを覆うので実害なし） | `hooks/log-bash.sh`, `hooks/notify.sh`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
 | 🟡 中 | memory 退避先の GitHub に、トークン入りの消した commit が SHA 指定で残っている。元のプロジェクトのリポジトリ履歴にも同じトークンがある（作り直すか、リポジトリを作り直すかは本人判断） | 退避先リポジトリ／元プロジェクトのリポジトリ | [improvement_list/2026-10-27_memory-backup.md](improvement_list/2026-10-27_memory-backup.md) |
 | 🔵 低 | memory 退避スクリプトの様子見の指摘7件（大幅な減少で止まらない、1件の秘密で全体が止まる、同時実行への備えなし など） | `scripts/memory-backup.sh`, `hooks/dependabot-alerts.sh` | [improvement_list/2026-10-27_memory-backup.md](improvement_list/2026-10-27_memory-backup.md) |
 <!-- 例: | 🔴 高 | API キーがログに出力される | src/api/client.ts | improvement_list/2026-06-11_security-audit.md -->
@@ -30,8 +30,9 @@
 
 | 完了日 | 概要 | 記録 |
 | :--- | :--- | :--- |
-| 2026-12-13 | コミット時のフック 2 本が実コミットの 64% で動かなかった件、計画モードの誘導が届かない件、削除ガードの抜け道（Bash 側。PowerShell 側は本人判断で対象外）、`.gitignore` の追加。秘密情報の検査が見ていなかった形（同じコマンドの git init、`git commit <path>`、上流以外への push）も追加で対応 | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 2026-12-14 | 必要なときに読む手引き 5 つを `guides/` にまとめ、CLAUDE.md・global.md・フック 2 本の参照を書き換え | [improvement_list/2026-12-14_guides-folder.md](improvement_list/2026-12-14_guides-folder.md) |
+| 2026-12-14 | 秘密情報の検査の入口を緩め、入れ子のサブシェル・引用符で隠した行き先の指定・1 文字の全体指定を拾う（5 回目の修正） | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 2026-12-13 | コミット時のフック 2 本が実コミットの 64% で動かなかった件、計画モードの誘導が届かない件、削除ガードの抜け道（Bash 側。PowerShell 側は本人判断で対象外）、`.gitignore` の追加。秘密情報の検査が見ていなかった形（同じコマンドの git init、`git commit <path>`、上流以外への push）も追加で対応 | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 2026-12-13 | 秘密情報の検査の残り 2 件（許可前のフィルタ実行・検査先を特定できないときの素通り）。設定を読まない一時の git で再現し、特定できない形は確認を求める | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 2026-12-13 | グローバル CLAUDE.md を 200 行未満に整理（242 → 153 行。計画モードの手順と MCP の登録手順を別ファイルへ、計画モードの手順はフックで渡す）。global.md にも同等の変更 | [improvement_list/2026-12-13_claude-md-slim.md](improvement_list/2026-12-13_claude-md-slim.md) |
 | 2026-12-13 | 約 6 週間分の未コミット（11/04〜）を中身ごとに 6 つのコミットに分けて公開リポジトリへ push（本人承認） | git の履歴（Dependabot・CLAUDE.md と設定・tech-versions・プラグイン・フック修正） |
