@@ -88,7 +88,9 @@ fi
 # 共通部品はこのフックと同じフォルダにある（dirname と同じ結果を、外部コマンドを起動せずに得る）
 case $0 in */*) HOOK_DIR=${0%/*} ;; *) HOOK_DIR=. ;; esac
 . "$HOOK_DIR/git-command-common.sh" 2>/dev/null || exit 0
-has_git_subcommand "$COMMAND" commit || has_git_subcommand "$COMMAND" push || exit 0
+# 入口は緩くふるう（git と commit / push の語があるかだけ）。細かい判定を入口と本体の 2 か所に持つと、
+# 入口だけで見落とす（env "GIT_DIR=..." git commit、git "--git-dir=..." commit）ので、判定は本体のループに集める
+[[ $COMMAND == *git* && ($COMMAND == *commit* || $COMMAND == *push*) ]] || exit 0
 
 # 再現に使う一時フォルダには、未コミットのファイルの中身（.env など）の写しが入る。時間切れや中断で終わっても消す
 CLEANUP_DIR=""
@@ -453,7 +455,8 @@ GIT_C_RE='^[[:space:]]+-([Cc])[[:space:]]+'"$GIT_OPT_ARG"'(.*)$'   # 組: 1=C �
 # 値を空白で区切る全体の指定（--git-dir <path> など）。組: 1=名前、2=値、3=値の中の部分、4=残り
 GIT_VALOPT_RE='^[[:space:]]+--(git-dir|work-tree|namespace)[[:space:]]+'"$GIT_OPT_ARG"'(.*)$'
 GIT_LONG_RE='^[[:space:]]+--[a-z-]+(=[^[:space:];&|]+)?(.*)$'   # --no-pager など（行き先は変えない）
-GIT_SUB_RE='^[[:space:]]+([a-z-]+)([[:space:])<>].*)?$'   # サブコマンドの直後は空白・行末のほか ) < > でもよい（git push)、git push>/dev/null）
+GIT_SUB_RE='^[[:space:]]+([a-z][a-z-]*)([[:space:])<>].*)?$'   # サブコマンドの直後は空白・行末のほか ) < > でもよい（git push)、git push>/dev/null）
+GIT_FLAG_RE='^[[:space:]]+-[A-Za-z]([[:space:]].*)$'   # -P（--no-pager）のような値を取らない 1 文字の全体指定
 
 # サブシェルの始まり（( で始まる断片。{ ( や ! ( も）と終わり（) で終わる断片。後ろに >/dev/null 2>&1 や & や } が続いてもよい）
 SUB_OPEN_RE='^[[:space:]{!]*\('
@@ -461,6 +464,10 @@ SUB_CLOSE_RE='\)[[:space:]]*(([0-9]*[<>]+&?[^[:space:]]*|&)[[:space:]]*)*\}?[[:s
 # git の行き先や中身を変える環境変数
 GIT_ENV_RE='(^|[[:space:](])GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)='
 GIT_DIR_OPT_RE='[[:space:]]--(git-dir|work-tree)([=[:space:]]|$)'
+# 引用符で囲んで始まる「"GIT_DIR=..."」「"--git-dir..."」。引用符の中身を取り除く判定では見えないので、別に見る
+# （コミットメッセージの途中に出てくる語には反応しない。メッセージが GIT_DIR= で始まるときだけ、確認が増える）
+GIT_ENV_QUOTED_RE='(^|[[:space:]])["'"'"']GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)='
+GIT_DIR_OPT_QUOTED_RE='[[:space:]]["'"'"']--(git-dir|work-tree)'
 COMMIT_WORD_RE='[[:space:]](commit|push)([[:space:];&|)<>]|$)'
 QUOTED_RE='"[^"]*"|'"'"'[^'"'"']*'"'"
 UNSURE_MSG="秘密情報の検査: この git commit / push がどのリポジトリで、どの中身で動くかを、フックが特定できない（変数のパス、GIT_DIR= などの環境変数、--git-dir / --work-tree、cd - / popd、まだ無いフォルダ、検査の失敗のどれか）。コミット・push される中身に .env や鍵の形が無いことを確かめてから許可してください。決まったパスへの cd か git -C で書くと、フックが自動で検査する。"
@@ -487,12 +494,14 @@ handle_git() {
   rest=${BASH_REMATCH[1]}
   ((DIR_UNKNOWN)) && unsure=1
   strip_quotes "$seg"
-  [[ $UNQUOTED =~ $GIT_DIR_OPT_RE ]] && unsure=1
+  [[ $UNQUOTED =~ $GIT_DIR_OPT_RE || $seg =~ $GIT_DIR_OPT_QUOTED_RE ]] && unsure=1
   gdir=$dir
   while :; do
     if [[ $rest =~ $GIT_C_RE ]]; then
       [ "${BASH_REMATCH[1]}" = C ] && gdir=$(resolve_dir "$gdir" "${BASH_REMATCH[2]}")
       rest=${BASH_REMATCH[4]}
+    elif [[ $rest =~ $GIT_FLAG_RE ]]; then
+      rest=${BASH_REMATCH[1]}
     elif [[ $rest =~ $GIT_VALOPT_RE ]]; then
       rest=${BASH_REMATCH[4]}
     elif [[ $rest =~ $GIT_LONG_RE ]]; then
@@ -508,6 +517,11 @@ handle_git() {
   # 行き先を特定できない git で commit / push をするなら、黙って通さず確認を求める（理由を覚えて、検査は続ける）
   # （サブコマンドを読み取れない形のために、引用符の外の語でも見る）
   if ((unsure)) && [[ $sub == commit || $sub == push || $UNQUOTED =~ $COMMIT_WORD_RE ]]; then
+    mark_unsure "${seg:0:120}"
+    return 0
+  fi
+  # サブコマンドを読み取れないのに commit / push の語がある（読めない全体の指定など）なら、黙って通さず確認を求める
+  if [ -z "$sub" ] && [[ $UNQUOTED =~ $COMMIT_WORD_RE ]]; then
     mark_unsure "${seg:0:120}"
     return 0
   fi
@@ -552,9 +566,14 @@ while IFS= read -r raw <&3; do
   # GIT_DIR などは、別の文で設定（export GIT_DIR=... && git commit、GIT_DIR=...; git commit）しても
   # 後ろの git に効くので、一度見たら以後ずっと「行き先を特定できない」とする（引用符の中の語は見ない）
   strip_quotes "$raw"
-  [[ $UNQUOTED =~ $GIT_ENV_RE ]] && GIT_ENV_SEEN=1
+  [[ $UNQUOTED =~ $GIT_ENV_RE || $raw =~ $GIT_ENV_QUOTED_RE ]] && GIT_ENV_SEEN=1
   gitenv=$GIT_ENV_SEEN
-  [[ -z $SUB_DIR && $raw =~ $SUB_OPEN_RE ]] && SUB_DIR=$dir
+  # サブシェルの位置は 1 段だけ覚える。入れ子（2 段目の ( ）になったら、位置を追えないので確認を求める側に倒す
+  if [[ $raw =~ $SUB_OPEN_RE ]]; then
+    lead=${raw%%[!\ \({!]*}
+    opens=${lead//[!(]/}
+    if [ -n "$SUB_DIR" ] || ((${#opens} > 1)); then DIR_UNKNOWN=1; else SUB_DIR=$dir; fi
+  fi
   # 先頭の ( { ! と then / do / if、VAR=値・env・timeout などを外す（has_git_subcommand と同じ範囲を受ける）
   strip_cmd_prefix "$raw"
   seg=$STRIPPED

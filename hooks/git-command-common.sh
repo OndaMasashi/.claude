@@ -13,10 +13,12 @@ GIT_OPT_ARG='(("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]"'"'"';&|])+)'
 # コマンドの位置: 行頭、; & | ( ` { ! の直後、$( の直後、then / do / else / elif / if / while / until の後。
 # その後ろに、コマンドの前に付く語（VAR=値、env / sudo / command / exec / nohup / time、timeout <秒>）が並んでもよい。
 # 引用符の直後は入れない（echo "git commit" を拾わないため）。block-rm.sh にも同じ考え方の定義がある（あちらは引用符も含む）
-CMD_POS_RE='(^|[;&|(`{!]|\$\(|(^|[[:space:]])(then|do|else|elif|if|while|until)[[:space:]])([[:space:]]*((env|sudo|command|exec|nohup|time)[[:space:]]+|timeout[[:space:]]+[^[:space:]]+[[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+))*[[:space:]]*'
+# （VAR=値は引用符で囲んだ "VAR=値" も受ける）
+CMD_POS_RE='(^|[;&|(`{!]|\$\(|(^|[[:space:]])(then|do|else|elif|if|while|until)[[:space:]])([[:space:]]*((env|sudo|command|exec|nohup|time)[[:space:]]+|timeout[[:space:]]+[^[:space:]]+[[:space:]]+|["'"'"']?[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+))*[[:space:]]*'
 
 # git とサブコマンドの間の全体の指定（-C <dir>、-c <key=value>、--no-pager、--git-dir=<path>、--git-dir <path> など）
-GIT_GLOBAL_OPTS_RE='([[:space:]]+(-[Cc][[:space:]]+'"$GIT_OPT_ARG"'|--(git-dir|work-tree|namespace)[[:space:]]+'"$GIT_OPT_ARG"'|--[a-z-]+(=[^[:space:];&|]+)?))*'
+# （-P（--no-pager）のような 1 文字の指定と、引用符で囲んだ指定 "--git-dir=..." も）
+GIT_GLOBAL_OPTS_RE='([[:space:]]+(-[Cc][[:space:]]+'"$GIT_OPT_ARG"'|--(git-dir|work-tree|namespace)[[:space:]]+'"$GIT_OPT_ARG"'|--[a-z-]+(=[^[:space:];&|]+)?|-[A-Za-z]|"[^"]*"|'"'"'[^'"'"']*'"'"'))*'
 
 # $1 のコマンド文字列に、コマンドの位置にある git $2 が含まれるか。
 # echo 'git commit' のような引用符の中の文字列は拾わない。git commit-tree も拾わない。
@@ -41,7 +43,7 @@ has_git_subcommand() {
 # 呼ぶたびにプロセスを複製しないよう、$( ) で受けずに変数へ入れる
 strip_cmd_prefix() {
   local s=$1 word_re='^(then|do|else|elif|if|while|until|env|sudo|command|exec|nohup|time)([[:space:]]+|$)'
-  local timeout_re='^timeout[[:space:]]+[^[:space:]]+([[:space:]]+|$)' assign_re='^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
+  local timeout_re='^timeout[[:space:]]+[^[:space:]]+([[:space:]]+|$)' assign_re='^["'"'"']?[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
   while :; do
     s=${s#"${s%%[![:space:]({!]*}"}   # 先頭の空白と ( { !
     [[ $s =~ $word_re || $s =~ $timeout_re || $s =~ $assign_re ]] || break
