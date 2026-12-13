@@ -31,6 +31,7 @@
 | 完了日 | 概要 | 記録 |
 | :--- | :--- | :--- |
 | 2026-12-13 | コミット時のフック 2 本が実コミットの 64% で動かなかった件、計画モードの誘導が届かない件、削除ガードの抜け道（Bash 側。PowerShell 側は本人判断で対象外）、`.gitignore` の追加。秘密情報の検査が見ていなかった形（同じコマンドの git init、`git commit <path>`、上流以外への push）も追加で対応 | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 2026-12-13 | グローバル CLAUDE.md を 200 行未満に整理（242 → 153 行。計画モードの手順と MCP の登録手順を別ファイルへ、計画モードの手順はフックで渡す）。global.md にも同等の変更 | [improvement_list/2026-12-13_claude-md-slim.md](improvement_list/2026-12-13_claude-md-slim.md) |
 | 2026-12-13 | 約 6 週間分の未コミット（11/04〜）を中身ごとに 6 つのコミットに分けて公開リポジトリへ push（本人承認） | git の履歴（Dependabot・CLAUDE.md と設定・tech-versions・プラグイン・フック修正） |
 | 2026-12-13 | tech-versions の Node.js・Python の行が 10 月で止まっていた件（世代の変化に追従する取り方へ） | [improvement_list/2026-12-13_tech-versions-generation.md](improvement_list/2026-12-13_tech-versions-generation.md) |
 | 2026-12-13 | ハーネス点検（調査のみ） | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
