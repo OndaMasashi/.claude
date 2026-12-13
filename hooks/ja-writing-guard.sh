@@ -34,5 +34,5 @@ CODE_RE="$CODE_RE"'|テストコード|テストケース|ユニットテスト|
 printf '%s' "$prompt" | grep -qE "$WRITE_RE" || exit 0
 printf '%s' "$prompt" | grep -qE "$CODE_RE" && exit 0
 
-echo "[Auto-Trigger] 日本語の作文・推敲の依頼を検出しました。出力する前に ~/.claude/ng-words-ja.md を Read し、NG ワード（特にセクション 2「空語」）と NG 構文を除いてから出力してください。記事・レポートなど長文なら japanese-longform-writing スキルの併用も検討してください。"
+echo "[Auto-Trigger] 日本語の作文・推敲の依頼を検出しました。出力する前に ~/.claude/guides/ng-words-ja.md を Read し、NG ワード（特にセクション 2「空語」）と NG 構文を除いてから出力してください。記事・レポートなど長文なら japanese-longform-writing スキルの併用も検討してください。"
 exit 0

@@ -30,6 +30,7 @@
 | 完了日 | 概要 | 記録 |
 | :--- | :--- | :--- |
 | 2026-12-13 | コミット時のフック 2 本が実コミットの 64% で動かなかった件、計画モードの誘導が届かない件、削除ガードの抜け道（Bash 側。PowerShell 側は本人判断で対象外）、`.gitignore` の追加。秘密情報の検査が見ていなかった形（同じコマンドの git init、`git commit <path>`、上流以外への push）も追加で対応 | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 2026-12-14 | 必要なときに読む手引き 5 つを `guides/` にまとめ、CLAUDE.md・global.md・フック 2 本の参照を書き換え | [improvement_list/2026-12-14_guides-folder.md](improvement_list/2026-12-14_guides-folder.md) |
 | 2026-12-13 | 秘密情報の検査の残り 2 件（許可前のフィルタ実行・検査先を特定できないときの素通り）。設定を読まない一時の git で再現し、特定できない形は確認を求める | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 2026-12-13 | グローバル CLAUDE.md を 200 行未満に整理（242 → 153 行。計画モードの手順と MCP の登録手順を別ファイルへ、計画モードの手順はフックで渡す）。global.md にも同等の変更 | [improvement_list/2026-12-13_claude-md-slim.md](improvement_list/2026-12-13_claude-md-slim.md) |
 | 2026-12-13 | 約 6 週間分の未コミット（11/04〜）を中身ごとに 6 つのコミットに分けて公開リポジトリへ push（本人承認） | git の履歴（Dependabot・CLAUDE.md と設定・tech-versions・プラグイン・フック修正） |

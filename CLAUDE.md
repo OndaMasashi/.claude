@@ -5,7 +5,7 @@
 - GitHub: [OndaMasashi](https://github.com/OndaMasashi)
 - **Antigravity**: グローバル設定は `C:\Users\Masashi.Onda\.agent\global.md`。この CLAUDE.md を変えたら、global.md にも同等の変更を反映する
 - **スキル**: 実体は `C:\work\utility\skills-main\skills-main\skills\` で、`~/.claude/skills/` へ junction で公開している。追加・改名・削除の後は `pwsh C:\work\utility\skills-main\skills-main\skills\sync_skill_junctions.ps1` で同期する。運用の詳細は `c:\work\utility\skills-main\CLAUDE.md`、一覧は `~/.claude/skills-catalog.md`（必要時に Read）
-- **MCP**: 全体（user スコープ）に置くのは notebooklm と reverve-rag だけ。MCP を足す・登録するとき、または Vercel のプロジェクト（`.vercel/` か `vercel.json` がある）で Vercel の MCP の道具が見当たらないときは、先に `~/.claude/mcp-placement.md` を Read する（reverve-hp・chrome-devtools・Vercel の登録手順と、鍵を画面に出さない手順）
+- **MCP**: 全体（user スコープ）に置くのは notebooklm と reverve-rag だけ。MCP を足す・登録するとき、または Vercel のプロジェクト（`.vercel/` か `vercel.json` がある）で Vercel の MCP の道具が見当たらないときは、先に `~/.claude/guides/mcp-placement.md` を Read する（reverve-hp・chrome-devtools・Vercel の登録手順と、鍵を画面に出さない手順）
 - **Claude 活用事例**: `c:\work\CLAUDE_docs\claude_resources\use-cases\`（85 件）。類似ユースケースのプロンプト例・機能・ワークフローの参考に
 - **RAG**: 中小企業診断士・経営支援・農業支援・AI・技術ナレッジの質問は、まず reverve-rag の `semantic_search` で検索する（コード探索には使わない）。不十分なら言い換え・観点分解・`domain` フィルタで再検索し、1 つの質問につき最大 3 回。それでも足りなければその旨を伝える
 
@@ -26,11 +26,11 @@ FW・ライブラリ・ランタイムの版に言及する／コードを書く
 
 | ファイル | 読む場面 |
 | :-- | :-- |
-| `~/.claude/orchestration-guide.md` | 並列化・自動化の手段を選ぶとき |
-| `~/.claude/ng-words-ja.md` | 日本語の文章を書く・推敲するとき |
-| `~/.claude/plan-mode-guide.md` | 計画モード（フックが本文を渡す）、新規プロダクトの起案、未経験領域の設計 |
-| `~/.claude/mcp-placement.md` | MCP を足す・登録するとき |
-| `~/.claude/model-dev-playbook.md` | 新規の ML/DL モデル開発の着手時だけ（新規 ML プロジェクト・新コンペ・新規モデル開発・Phase 0 の立ち上げなど。既存の改修・バグ修正・運用では読まない。改修中に前段の pipeline 設計が無いと分かったら参照を提案する） |
+| `~/.claude/guides/orchestration-guide.md` | 並列化・自動化の手段を選ぶとき |
+| `~/.claude/guides/ng-words-ja.md` | 日本語の文章を書く・推敲するとき |
+| `~/.claude/guides/plan-mode-guide.md` | 計画モード（フックが本文を渡す）、新規プロダクトの起案、未経験領域の設計 |
+| `~/.claude/guides/mcp-placement.md` | MCP を足す・登録するとき |
+| `~/.claude/guides/model-dev-playbook.md` | 新規の ML/DL モデル開発の着手時だけ（新規 ML プロジェクト・新コンペ・新規モデル開発・Phase 0 の立ち上げなど。既存の改修・バグ修正・運用では読まない。改修中に前段の pipeline 設計が無いと分かったら参照を提案する） |
 | `~/.claude/skills-catalog.md` | スキルを人に一覧で示すとき |
 
 ## 出力と報告の作法
@@ -60,7 +60,7 @@ FW・ライブラリ・ランタイムの版に言及する／コードを書く
 
 ### 日本語の文章（NG ワード）
 
-記事・メール・報告書・告知・投稿・議事録・週報など、日本語の文章を書く／推敲するときは、出す前に `~/.claude/ng-words-ja.md` を Read して NG ワード・NG 構文を除く（コードのコメント・コミットメッセージは対象外）。
+記事・メール・報告書・告知・投稿・議事録・週報など、日本語の文章を書く／推敲するときは、出す前に `~/.claude/guides/ng-words-ja.md` を Read して NG ワード・NG 構文を除く（コードのコメント・コミットメッセージは対象外）。
 
 - 特に空語（包括的な／見ていく／浮き彫りにしており など）と全角ダッシュ `——` を除き、具体（数字・事実・自分の判断）に置き換える。具体を持っていなければ作らない（捏造になる）
 - 見出し・要約・法令の定型文・構想段階・主題語・引用は対象外
@@ -69,7 +69,7 @@ FW・ライブラリ・ランタイムの版に言及する／コードを書く
 ## 計画・設計
 
 - Plan Mode では、読み方によって計画が変わる不明点・曖昧な要件を AskUserQuestion で確かめ、要件・制約・優先度をはっきりさせてから計画を立てる
-- 計画モードに入ると、フック（`plan-brainstorm.sh`）が `~/.claude/plan-mode-guide.md` の手順（ブレスト・フェーズ）を渡す。バグ修正など設計の余地が無い作業と、ユーザーが「ブレスト不要」「計画だけ」と言ったときは省く
+- 計画モードに入ると、フック（`plan-brainstorm.sh`）が `~/.claude/guides/plan-mode-guide.md` の手順（ブレスト・フェーズ）を渡す。バグ修正など設計の余地が無い作業と、ユーザーが「ブレスト不要」「計画だけ」と言ったときは省く
 - 新規プロダクト・新機能の起案時と、開発中に方向性に迷ったときは、`plan-mode-guide.md` の「最上流の 3 点」（誰のために／どこまで作れば価値が出るか／何を優先するか）を決めるようユーザーに促し、Concept として md に残す
 - 未経験の領域（新しい FW・ライブラリ・業界）では、自分のドメインの論理で設計する前に定石を調べる（`plan-mode-guide.md` の「定石調査」）
 - 開発計画（新規開発・機能追加・リファクタ・ロードマップ）では `test-strategy` スキルを参照し、テスト戦略（ピラミッドの配分・静的解析・CI・補強領域の採否）を計画段階から織り込む
@@ -78,7 +78,7 @@ FW・ライブラリ・ランタイムの版に言及する／コードを書く
 
 - 数回のツール呼び出しで終わる作業は委譲せず自分でやる（委譲すると文脈の作り直し・再探索・報告の読み直しで、小さい作業ほどコストと時間が倍になる）。委譲は独立した大きな並列作業に限り、1 体で足りるなら 1 体にする
 - 10 体以上・段取り確定・再現性が揃えば動的ワークフロー（または品質パターンを強制したい／中間結果で文脈を汚したくない／長時間 BG で回したい）。同じファイルを並列で直すならワークツリーで分ける。採用・不採用の理由を書く
-- 詳細（サブエージェント・BG・Agent Teams・ultracode・ワークツリー・`/batch`・Agent SDK・CCR の条件・コスト・選び方）は `~/.claude/orchestration-guide.md`
+- 詳細（サブエージェント・BG・Agent Teams・ultracode・ワークツリー・`/batch`・Agent SDK・CCR の条件・コスト・選び方）は `~/.claude/guides/orchestration-guide.md`
 - タスクの後に「N 日後に確認」「定期的に X」が残ったら、必ず自動化の候補を出す。ローカルに依存しないなら CCR（`/schedule`。PC が切れていても動く・GitHub 連携・cron は 1 時間以上の間隔・claude.ai の認証で API 課金なし）、ローカルのファイルや未連携の MCP に依存するなら Agent SDK / cron。継続実行は `/loop`（間隔）・`/goal`（完了条件まで。基準が曖昧だと暴走）・BG エージェント（引き継ぎ）・CCR（クラウド）を使い分ける
 
 ### Web 画面の自動操作
