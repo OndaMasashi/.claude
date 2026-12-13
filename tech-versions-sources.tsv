@@ -11,10 +11,17 @@ Frontend Framework	SvelteKit	npm view @sveltejs/kit version
 Frontend Framework	Vite	npm view vite version
 Styling	Tailwind CSS	npm view tailwindcss version
 Language / Runtime	TypeScript	npm view typescript version
-Language / Runtime	Node.js (Current)	gh release list -R nodejs/node -L 60 2>/dev/null | grep -i Current | head -1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sed 's/^v//'
-Language / Runtime	Node.js (LTS)	gh release list -R nodejs/node -L 60 2>/dev/null | grep -i LTS | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 | sed 's/^v//'
-Language / Runtime	Python (Stable)	curl -s https://endoflife.date/api/python.json | python -c "import json,sys; print(next(x['latest'] for x in json.load(sys.stdin) if x['cycle']=='3.13'))"
-Language / Runtime	Python (Latest)	curl -s https://endoflife.date/api/python.json | python -c "import json,sys; print(next(x['latest'] for x in json.load(sys.stdin) if x['cycle']=='3.14'))"
+# Node.js と Python は毎年 10 月ごろに世代が変わる。世代や呼び名を固定して取ると、そこで値が止まる（2026-12-13 に発覚）:
+# - Node.js: 以前は GitHub のリリース題名の「(Current)」を探していたが、2026-10-28 に 26 系が LTS に移ったあと
+#   「(Current)」の版が出ておらず（27 系は Alpha として配布）、10-21 の 26.12.1 のまま止まっていた。
+#   いまは公式の版一覧（nodejs.org/dist/index.json。版の新しい順）から取る。最新安定版は LTS かどうかを問わず alpha・rc を除いた一番新しい版
+# - Python: 以前は系列を 3.13 / 3.14 と固定していて、3.15（2026-10-09 公開）が出ても Latest が 3.14 のままだった。
+#   いまは系列を新しい順に並べ、Latest = 一番新しい系列、Stable = その一つ前の系列とする
+# Windows の jq と python は改行を CRLF で出すので、jq は -b、python は tr -d '\r' で LF にする
+Language / Runtime	Node.js (最新安定版)	curl -s --max-time 30 https://nodejs.org/dist/index.json | jq -rb '[.[] | select(.version | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0].version | ltrimstr("v")'
+Language / Runtime	Node.js (LTS)	curl -s --max-time 30 https://nodejs.org/dist/index.json | jq -rb '[.[] | select(.lts != false)][0].version | ltrimstr("v")'
+Language / Runtime	Python (Stable)	curl -s --max-time 30 https://endoflife.date/api/python.json | python -c "import json,sys; d=sorted(json.load(sys.stdin), key=lambda x: [int(p) for p in x['cycle'].split('.')], reverse=True); print(d[1]['latest'])" | tr -d '\r'
+Language / Runtime	Python (Latest)	curl -s --max-time 30 https://endoflife.date/api/python.json | python -c "import json,sys; d=sorted(json.load(sys.stdin), key=lambda x: [int(p) for p in x['cycle'].split('.')], reverse=True); print(d[0]['latest'])" | tr -d '\r'
 Language / Runtime	Bun	npm view bun version
 Language / Runtime	pnpm	npm view pnpm version
 Backend / API	FastAPI	pip index versions fastapi 2>/dev/null | head -1 | sed -E 's/.*\(([^)]*)\).*/\1/'
@@ -27,11 +34,11 @@ AI SDK	openai	npm view openai version
 # ここは自動更新されないので、週次スクリプトが走っていてもこの4行だけは古いまま残る（実際 2026-08-30 に発覚）。
 # 更新手順: 下の行を書き換えて bash ~/.claude/scripts/update-tech-versions.sh を実行。
 # 一次情報: https://platform.claude.com/docs/en/about-claude/models/overview
-# 最終確認: 2026-09-06。Fable 5.1 が最上位、Opus 5 が複雑なエージェント/コーディング用。
-# Opus 4.8 / 4.7 / 4.6 / 4.5 と Sonnet 4.6 / 4.5 は legacy 扱いに降格済み。
+# 最終確認: 2026-11-25（Claude Code changelog v2.1.293 で Haiku 5.5、v2.1.321 で Fable 5.2 が既定に）。
+# Opus 4.8 / 4.7 / 4.6 / 4.5 と Sonnet 4.6 / 4.5 は legacy 扱いに降格済み。Opus 4.8 の fast mode は 2026-11-30 削除。
 # 注意: tech-versions.md は週次で TSV から再生成される。.md を直接編集しても次の日曜に消えるので、
 # 必ずこの TSV を書き換えること（2026-09-05 に .md 側だけ直して翌日に巻き戻った）。
-Anthropic Models	Claude Fable	echo 5.1
+Anthropic Models	Claude Fable	echo 5.2
 Anthropic Models	Claude Opus	echo 5.5
 Anthropic Models	Claude Sonnet	echo 5.5
-Anthropic Models	Claude Haiku	echo 4.5
+Anthropic Models	Claude Haiku	echo 5.5
