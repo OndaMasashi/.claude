@@ -10,15 +10,18 @@
 #     検出の正規表現は git-command-common.sh で post-commit-simplify.sh と共有する。
 #   - 検査する場所を、cd の行き先と git -C の指定から求める（以前はセッションの作業フォルダだけを見ていた）。
 #   - 同じコマンドの git add で加わるファイルも検査する。PreToolUse の時点ではまだ add されていないので、
-#     本物の index の写し（GIT_INDEX_FILE）に同じ git add をかけて、コミットされる中身を再現する。
+#     本物の index の写しを持つ一時の git に同じ git add をかけて、コミットされる中身を再現する。
 #     本物の index は変えない。add が作る blob（ファイルの中身）も一時フォルダに書かせ、本物の .git/objects を汚さない。
 #   - cd 先のリポジトリで git を動かすので、そのリポジトリの設定に書かれたコマンドが許可の判断より前に走らないよう
-#     core.fsmonitor を切り、diff は外部ツールと textconv を使わない（git add のフィルタは切れない。実際のコミットでも同じものが走る）。
+#     core.fsmonitor を切り、diff は外部ツールと textconv を使わない（git add は、下の項目のとおり設定を読まない一時の git で行う）。
 #     ネットワークの共有フォルダ（//host/share）では git を動かさない。
 #   - 同じコマンドの git init で作るリポジトリの最初のコミット（git init && git add -A && git commit）は、
 #     一時フォルダの git で同じフォルダを作業ツリーとして再現する。git commit <path> / -i / -o のファイルも入れる。
 #   - push は行き先のリモートと送るブランチを引数から読み、そのリモートにまだ無いコミットを見る
 #     （別のリモート・別のブランチ・--all。追加したばかりの公開ミラーなら履歴すべて）。
+#   - 再現は cd 先のリポジトリの設定（.git/config）を読まない一時の git で行い、その設定のフィルタやコマンドを
+#     許可の前に走らせない。検査先を特定できない形（変数のパス、GIT_DIR=、--git-dir、cd - / popd）は、
+#     黙って通さず確認を求める（ask）。サブシェルを出たら、入る前の位置に戻して追う。
 #   - 止めるときの出力を、非推奨のトップレベル decision:block から hookSpecificOutput.permissionDecision へ移した。
 #     理由の文に秘密の値そのものを載せない（以前は一致した行をそのまま理由に入れていた）。
 #
@@ -42,11 +45,14 @@ EXCLUDE_PATTERN='\.(example|sample|template)$'
 # Universal secret patterns (public prefixes, no leak risk to embed here)
 UNIVERSAL_SECRET='(sk-ant-api03-[A-Za-z0-9_-]{20,}|FX_[A-Z_]*(SECRET|KEY|PASSWORD)\s*=\s*[^ "$]+)'
 
-deny() {
-  jq -nc --arg r "$1" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}' | tr -d '\r'
+# 許可の判断と理由を出して終わる
+emit_decision() { # $1=deny か ask $2=理由
+  jq -nc --arg d "$1" --arg r "$2" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $d, permissionDecisionReason: $r}}' | tr -d '\r'
   exit 0
 }
+deny() { emit_decision deny "$1"; }
+ask() { emit_decision ask "$1"; }   # 止めずに、本人に確認を求める（検査先を特定できないとき）
 
 # Hash-based legacy secret detection (no plaintext embedded)
 # LEGACY_SECRET_HASHES env var: space-separated SHA256 hex (64 char) values.
@@ -95,8 +101,17 @@ resolve_dir() { # $1=基準のフォルダ $2=指定された文字列
   case $p in
     \"*\" | \'*\') p=${p:1:${#p}-2} ;;  # 引用符を外す
   esac
+  # $HOME と $PWD だけは、先頭にあるときに限ってその時点の値に展開して追う（それ以外の変数は追えないので、
+  # 呼び出し側で確認を求める）。$HOMEDRIVE や $HOMEPATH を $HOME と取り違えないよう、直後が / か終わりのときだけ。
+  # 置き換える値は引用符で囲む（bash 5.2 では、引用符の無い置き換え後の値の & が一致した部分に化けるため）
   case $p in
-    "" | -) p=$1 ;;                     # cd - は追わない
+    '${HOME}' | '$HOME') p=$HOME ;;
+    '${HOME}/'* | '$HOME/'*) p="$HOME/${p#*/}" ;;
+    '${PWD}' | '$PWD') p=$1 ;;
+    '${PWD}/'* | '$PWD/'*) p="$1/${p#*/}" ;;
+  esac
+  case $p in
+    "" | -) p=$1 ;;                     # cd - は追わない（呼び出し側で確認を求める）
     "~") p=$HOME ;;
     "~/"*) p=$HOME/${p#\~/} ;;
     /* | [A-Za-z]:[/\\]*) ;;            # 絶対パス（/c/... と C:/... と C:\...）
@@ -204,9 +219,14 @@ init_dir_for() { # $1=フォルダ
   return 1
 }
 
-# コミットされる中身を再現して検査する
+# コミットされる中身を再現して検査する。
+# 再現は、cd 先のリポジトリの設定（.git/config）を読まない一時の git で行う。その設定に書かれたフィルタや
+# コマンドを、許可の判断より前に走らせないため（ダウンロードした zip のように、他人が設定を仕込めるフォルダがある）。
+# 一時の git は、本物の index の写し・HEAD のコミット・除外の一覧（info/exclude）だけを持ち、中身は本物の objects から読む。
+# ユーザー全体の設定（~/.gitconfig）は本人のものなので、そのまま使う
 check_commit() { # $1=git を実行するフォルダ $2=commit の引数 $3=同じコマンドで先に行う git add（1 行に「フォルダ<TAB>引数」）
-  local repo=$1 add_lines=$3 all=0 paths top idx objs initdir tmpdir tmpwin names diff hits note="" adir aargs commit_args
+  local repo=$1 add_lines=$3 all=0 paths top idx objs exclude objfmt head initdir tmpdir tmpwin gd kept="" names diff hits note="" adir aargs commit_args
+  local safe key val f fmtver build_failed=0
   local all_re='(^|[[:space:]])(-[a-zA-Z]*a[a-zA-Z]*|--all)([[:space:]]|["'"'"'=]|$)'
   is_unc "$repo" && return 0
 
@@ -227,48 +247,81 @@ check_commit() { # $1=git を実行するフォルダ $2=commit の引数 $3=同
   [ -n "$initdir" ] && [ -e "$initdir/.git" ] && initdir=""
   case $initdir in "$HOME" | /[A-Za-z] | [A-Za-z]: | [A-Za-z]:/) initdir="" ;; esac
 
-  tmpdir=$(mktemp -d) || return 0
-  CLEANUP_DIR=$tmpdir
-  tmpwin=$(cygpath -m "$tmpdir")
   if [ -n "$initdir" ]; then
-    # 同じコマンドの git init で作るリポジトリ（git init && git add -A && git commit）。フックの時点ではまだ無いので、
-    # 一時フォルダに作った git で同じフォルダを作業ツリーとして再現する（本物のフォルダには何も作らない）
     top=$initdir
-    if ! git init -q "$tmpdir/r" > /dev/null 2>&1; then rm -rf "$tmpdir"; return 0; fi
-    export GIT_DIR=$tmpwin/r/.git GIT_WORK_TREE
-    GIT_WORK_TREE=$(cygpath -m "$initdir")
-    note="（同じコマンドの git init で作るリポジトリとして判定した）"
-  elif paths=$(g -C "$repo" rev-parse --show-toplevel --path-format=absolute --git-path index --git-path objects 2>/dev/null); then
-    # 1 回の rev-parse で、作業ツリーの最上位・index・objects のパスを 1 行ずつ得る
+  elif paths=$(g -C "$repo" rev-parse --show-toplevel --show-object-format --path-format=absolute \
+      --git-path index --git-path objects --git-path info/exclude 2>/dev/null); then
+    # 1 回の rev-parse で、作業ツリーの最上位・中身の形式・index・objects・除外の一覧のパスを 1 行ずつ得る
     mapfile -t paths <<< "$paths"
-    top=${paths[0]} idx=${paths[1]} objs=${paths[2]}
-    mkdir "$tmpdir/objects"
-    [ -f "$idx" ] && cp "$idx" "$tmpdir/index"   # index がまだ無い（最初のコミット前）なら空の index から始まる
-    # index は写しを使い、git add が作る blob は一時フォルダに書かせる（本物の .git/objects に未コミットの中身を残さない）。
-    # 既にある中身は本物の objects から読む
-    export GIT_INDEX_FILE=$tmpwin/index GIT_OBJECT_DIRECTORY=$tmpwin/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objs
+    top=${paths[0]} objfmt=${paths[1]} idx=${paths[2]} objs=${paths[3]} exclude=${paths[4]}
+    head=$(g -C "$repo" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)   # 最初のコミット前なら空
   else
-    # git の外なら commit 自体が失敗するので見ない
-    rm -rf "$tmpdir"
+    # git の外。フォルダがあれば commit 自体が失敗するので見ない。フォルダが無いなら、同じコマンドの途中で作られる
+    # （git clone、git worktree add）か、行き先を読み違えた（cd -P など）ので、黙って通さず確認を求める
+    [ -d "$repo" ] || mark_unsure "検査先のフォルダ（$repo）がフックの時点では無い"
     return 0
   fi
 
+  # このコミットに入る git add を、一時の git に向ける前に本物のリポジトリで選ぶ
+  # （別のリポジトリへの git add は入らない。commit と同じフォルダなら同じリポジトリなので、git で確かめない）
   while IFS=$'\t' read -r adir aargs; do
     [ -n "$adir" ] || continue
     is_unc "$adir" && continue   # 共有フォルダへの git add はこのコミットに入らず、git を動かすと接続が起きる
-    # 別のリポジトリへの git add は、このコミットに入らない（commit と同じフォルダなら同じリポジトリなので、git で確かめない）
     if [ -n "$initdir" ]; then
       [[ $adir == "$initdir" || $adir == "$initdir"/* ]] || continue
     else
       [ "$adir" = "$repo" ] || [ "$(g -C "$adir" rev-parse --show-toplevel 2>/dev/null)" = "$top" ] || continue
     fi
+    kept+="$adir"$'\t'"$aargs"$'\n'
+  done <<< "$add_lines"
+
+  tmpdir=$(mktemp -d) || return 0
+  CLEANUP_DIR=$tmpdir
+  tmpwin=$(cygpath -m "$tmpdir")
+  if [ -n "$initdir" ]; then
+    # 同じコマンドの git init で作るリポジトリ（git init && git add -A && git commit）。フックの時点ではまだ無いので、
+    # 一時フォルダに作った空の git で同じフォルダを作業ツリーとして再現する（本物のフォルダには何も作らない）
+    if ! git init -q "$tmpdir/r" > /dev/null 2>&1; then rm -rf "$tmpdir"; CLEANUP_DIR=""; return 0; fi
+    export GIT_DIR=$tmpwin/r/.git GIT_WORK_TREE
+    GIT_WORK_TREE=$(cygpath -m "$initdir")
+    note="（同じコマンドの git init で作るリポジトリとして判定した）"
+  else
+    # 設定を写さない一時の git を組み立てる。add が作る blob（ファイルの中身）もここに書かれ、本物の .git/objects は汚れない
+    gd=$tmpdir/g
+    # 本物の設定のうち、コマンドを走らせない値だけを写す（Windows の git が持つ core.filemode=false などが無いと、
+    # 実行権の差だけのファイルを変更ありと取り違える）。値は決まった語に限り、設定の書き換えを紛れ込ませない
+    safe=$(g -C "$repo" config --get-regexp '^core\.(filemode|ignorecase|symlinks|autocrlf|safecrlf|precomposeunicode)$' 2>/dev/null)
+    fmtver=0
+    [ "$objfmt" = sha256 ] && fmtver=1
+    mkdir -p "$gd/objects" "$gd/refs/heads" "$gd/refs/tags" "$gd/info" || build_failed=1
+    {
+      printf '[core]\n\trepositoryformatversion = %s\n\tbare = false\n' "$fmtver"
+      while read -r key val; do
+        if [[ ${val,,} =~ ^(true|false|input|warn|yes|no|on|off|0|1)$ ]]; then printf '\t%s = %s\n' "${key#core.}" "$val"; fi
+      done <<< "$safe"
+      if [ "$objfmt" = sha256 ]; then printf '[extensions]\n\tobjectformat = sha256\n'; fi
+    } > "$gd/config" || build_failed=1
+    if [ -n "$head" ]; then printf '%s\n' "$head" > "$gd/HEAD"; else printf 'ref: refs/heads/main\n' > "$gd/HEAD"; fi || build_failed=1
+    # index がまだ無い（最初のコミット前）なら空の index から始まる。分割 index（core.splitIndex）なら、
+    # index が指す sharedindex.* も写す（写さないと git が index を読めず、検査が空振りする）
+    if [ -f "$idx" ]; then cp "$idx" "$gd/index" || build_failed=1; fi
+    for f in "${idx%/*}"/sharedindex.*; do
+      if [ -f "$f" ]; then cp "$f" "$gd/" || build_failed=1; fi
+    done
+    if [ -f "$exclude" ]; then cp "$exclude" "$gd/info/exclude" || build_failed=1; fi
+    # top と objs は git が出したパスなので、もう C:/ の形になっている（cygpath で直さない）
+    export GIT_DIR=$tmpwin/g GIT_WORK_TREE=$top GIT_ALTERNATE_OBJECT_DIRECTORIES=$objs
+  fi
+
+  while IFS=$'\t' read -r adir aargs; do
+    [ -n "$adir" ] || continue
     split_args "$aargs"
     if [ ${#ARGS[@]} -eq 0 ] || ! g -C "$adir" add "${ARGS[@]}" > /dev/null 2>&1 < /dev/null; then
       # 再現できなければ、コミットしていない変更すべてで判定する（多めに見る側に倒す）
       g -C "$top" add -A > /dev/null 2>&1 < /dev/null
       note+="（同じコマンドの git add を再現できなかったため、コミットしていない変更すべてで判定した）"
     fi
-  done <<< "$add_lines"
+  done <<< "$kept"
   # git commit <path> / -i / -o で指定したファイルも入る。実際の git commit と同じく、追跡中のファイルだけ（add -u）
   if ((PATHS_UNKNOWN)); then
     g -C "$top" add -A > /dev/null 2>&1 < /dev/null
@@ -280,11 +333,16 @@ check_commit() { # $1=git を実行するフォルダ $2=commit の引数 $3=同
   fi
   ((all)) && g -C "$top" add -u > /dev/null 2>&1 < /dev/null
   # 名前は消すファイルを除く（git rm --cached .env で追跡をやめるコミットを止めない）
-  names=$(g -C "$top" diff --cached --name-only --diff-filter=d --no-ext-diff 2>/dev/null)
-  diff=$(g -C "$top" diff --cached --no-ext-diff --no-textconv --no-color 2>/dev/null)
-  unset GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_DIR GIT_WORK_TREE
+  names=$(g -C "$top" diff --cached --name-only --diff-filter=d --no-ext-diff 2>/dev/null) || build_failed=1
+  diff=$(g -C "$top" diff --cached --no-ext-diff --no-textconv --no-color 2>/dev/null) || build_failed=1
+  unset GIT_DIR GIT_WORK_TREE GIT_ALTERNATE_OBJECT_DIRECTORIES
   rm -rf "$tmpdir"
   CLEANUP_DIR=""
+  # 一時の git を組み立てられなかった、または差分を出せなかったなら、「検査して問題なし」と区別できないので確認を求める
+  if ((build_failed)); then
+    mark_unsure "検査用の一時の git が失敗した（$top）"
+    return 0
+  fi
 
   hits=$(sensitive_files "$names")
   if [ -n "$hits" ]; then
@@ -389,28 +447,53 @@ $hits
 }
 
 # ----- コマンドを && || ; | と改行で区切り、cd を追いながら git add / commit / push を順に見る -----
-CD_RE='^(cd|pushd)[[:space:]]+(--[[:space:]]+)?'"$GIT_OPT_ARG"
+# 組: 1=cd か pushd、2=-P / -L などの指定、3=--、4=行き先
+CD_RE='^(cd|pushd)([[:space:]]+-[PLe@]+)*[[:space:]]+(--[[:space:]]+)?'"$GIT_OPT_ARG"
 GIT_C_RE='^[[:space:]]+-([Cc])[[:space:]]+'"$GIT_OPT_ARG"'(.*)$'   # 組: 1=C か c、2=値、3=値の中の部分、4=残り
+# 値を空白で区切る全体の指定（--git-dir <path> など）。組: 1=名前、2=値、3=値の中の部分、4=残り
+GIT_VALOPT_RE='^[[:space:]]+--(git-dir|work-tree|namespace)[[:space:]]+'"$GIT_OPT_ARG"'(.*)$'
 GIT_LONG_RE='^[[:space:]]+--[a-z-]+(=[^[:space:];&|]+)?(.*)$'   # --no-pager など（行き先は変えない）
 GIT_SUB_RE='^[[:space:]]+([a-z-]+)([[:space:])<>].*)?$'   # サブコマンドの直後は空白・行末のほか ) < > でもよい（git push)、git push>/dev/null）
 
-dir=$( { [ -n "$CWD" ] && cygpath -u "$CWD" 2>/dev/null; } || pwd)
-ADD_LINES=""
-INIT_DIRS=""
-while IFS= read -r seg <&3; do
-  # 先頭の ( { ! と then / do / if、VAR=値・env・timeout などを外す（has_git_subcommand と同じ範囲を受ける）
-  strip_cmd_prefix "$seg"
-  seg=$STRIPPED
-  if [[ $seg =~ $CD_RE ]]; then
-    dir=$(resolve_dir "$dir" "${BASH_REMATCH[3]}")
-    continue
-  fi
-  [[ $seg =~ ^git([[:space:]].*)$ ]] || continue
+# サブシェルの始まり（( で始まる断片。{ ( や ! ( も）と終わり（) で終わる断片。後ろに >/dev/null 2>&1 や & や } が続いてもよい）
+SUB_OPEN_RE='^[[:space:]{!]*\('
+SUB_CLOSE_RE='\)[[:space:]]*(([0-9]*[<>]+&?[^[:space:]]*|&)[[:space:]]*)*\}?[[:space:]]*$'
+# git の行き先や中身を変える環境変数
+GIT_ENV_RE='(^|[[:space:](])GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)='
+GIT_DIR_OPT_RE='[[:space:]]--(git-dir|work-tree)([=[:space:]]|$)'
+COMMIT_WORD_RE='[[:space:]](commit|push)([[:space:];&|)<>]|$)'
+QUOTED_RE='"[^"]*"|'"'"'[^'"'"']*'"'"
+UNSURE_MSG="秘密情報の検査: この git commit / push がどのリポジトリで、どの中身で動くかを、フックが特定できない（変数のパス、GIT_DIR= などの環境変数、--git-dir / --work-tree、cd - / popd、まだ無いフォルダ、検査の失敗のどれか）。コミット・push される中身に .env や鍵の形が無いことを確かめてから許可してください。決まったパスへの cd か git -C で書くと、フックが自動で検査する。"
+PENDING_ASK=0 PENDING_WHY=""
+
+# 確認を求める理由を覚えておく（その場では出さず、コマンドの最後まで検査してから出す。後ろに止めるべきコミットがあれば、
+# そちらの deny が先に出る）
+mark_unsure() {
+  PENDING_ASK=1
+  [ -n "$PENDING_WHY" ] || PENDING_WHY=$1
+}
+
+# 引用符の中身を取り除いて UNQUOTED に入れる（コミットメッセージの中の「GIT_DIR=」「--git-dir」で確認を求めないため）
+strip_quotes() {
+  local s=$1
+  while [[ $s =~ $QUOTED_RE ]]; do s=${s/"${BASH_REMATCH[0]}"/}; done
+  UNQUOTED=$s
+}
+
+# 区切った 1 つの断片の git を見る。$1=先頭の飾りを外した断片 $2=GIT_DIR= などを前に付けていれば 1
+handle_git() {
+  local seg=$1 unsure=$2 rest gdir sub="" sub_args="" idir bare expect w
+  [[ $seg =~ ^git([[:space:]].*)$ ]] || return 0
   rest=${BASH_REMATCH[1]}
+  ((DIR_UNKNOWN)) && unsure=1
+  strip_quotes "$seg"
+  [[ $UNQUOTED =~ $GIT_DIR_OPT_RE ]] && unsure=1
   gdir=$dir
   while :; do
     if [[ $rest =~ $GIT_C_RE ]]; then
       [ "${BASH_REMATCH[1]}" = C ] && gdir=$(resolve_dir "$gdir" "${BASH_REMATCH[2]}")
+      rest=${BASH_REMATCH[4]}
+    elif [[ $rest =~ $GIT_VALOPT_RE ]]; then
       rest=${BASH_REMATCH[4]}
     elif [[ $rest =~ $GIT_LONG_RE ]]; then
       rest=${BASH_REMATCH[2]}
@@ -418,8 +501,16 @@ while IFS= read -r seg <&3; do
       break
     fi
   done
-  [[ $rest =~ $GIT_SUB_RE ]] || continue
-  sub=${BASH_REMATCH[1]} sub_args=${BASH_REMATCH[2]}
+  [[ $gdir == *[\$\`]* ]] && unsure=1   # $HOME・$PWD 以外の変数やコマンドの置き換えが残った
+  if [[ $rest =~ $GIT_SUB_RE ]]; then
+    sub=${BASH_REMATCH[1]} sub_args=${BASH_REMATCH[2]}
+  fi
+  # 行き先を特定できない git で commit / push をするなら、黙って通さず確認を求める（理由を覚えて、検査は続ける）
+  # （サブコマンドを読み取れない形のために、引用符の外の語でも見る）
+  if ((unsure)) && [[ $sub == commit || $sub == push || $UNQUOTED =~ $COMMIT_WORD_RE ]]; then
+    mark_unsure "${seg:0:120}"
+    return 0
+  fi
   case $sub in
     init)
       # git init [<dir>] で作るリポジトリを覚える（--bare は作業ツリーが無いので見ない）
@@ -436,12 +527,59 @@ while IFS= read -r seg <&3; do
       done
       ((bare)) || INIT_DIRS+="$idir"$'\n'
       ;;
-    add) ADD_LINES+="$gdir"$'\t'"$sub_args"$'\n' ;;
+    add)
+      # 行き先を特定できない add（git -C "$X" add .env）は再現に入れられないので、続く commit で確認を求める
+      ((unsure)) && ADD_UNSURE=${seg:0:120}
+      ADD_LINES+="$gdir"$'\t'"$sub_args"$'\n'
+      ;;
     commit)
+      [ -n "$ADD_UNSURE" ] && mark_unsure "$ADD_UNSURE"
       check_commit "$gdir" "$sub_args" "$ADD_LINES"
-      ADD_LINES=""
+      ADD_LINES="" ADD_UNSURE=""
       ;;
     push) check_push "$gdir" "$sub_args" ;;
   esac
+}
+
+dir=$( { [ -n "$CWD" ] && cygpath -u "$CWD" 2>/dev/null; } || pwd)
+ADD_LINES=""
+INIT_DIRS=""
+DIR_UNKNOWN=0   # cd - や popd の後は、どこにいるか追えない
+GIT_ENV_SEEN=0  # GIT_DIR= などをどこかで設定した
+SUB_DIR=""      # サブシェルに入る前の位置（1 段だけ）
+ADD_UNSURE=""   # 行き先を特定できない git add があった（その断片）
+while IFS= read -r raw <&3; do
+  # GIT_DIR などは、別の文で設定（export GIT_DIR=... && git commit、GIT_DIR=...; git commit）しても
+  # 後ろの git に効くので、一度見たら以後ずっと「行き先を特定できない」とする（引用符の中の語は見ない）
+  strip_quotes "$raw"
+  [[ $UNQUOTED =~ $GIT_ENV_RE ]] && GIT_ENV_SEEN=1
+  gitenv=$GIT_ENV_SEEN
+  [[ -z $SUB_DIR && $raw =~ $SUB_OPEN_RE ]] && SUB_DIR=$dir
+  # 先頭の ( { ! と then / do / if、VAR=値・env・timeout などを外す（has_git_subcommand と同じ範囲を受ける）
+  strip_cmd_prefix "$raw"
+  seg=$STRIPPED
+  if [[ $seg =~ $CD_RE ]]; then
+    target=${BASH_REMATCH[4]}
+    case $target in
+      -) DIR_UNKNOWN=1 ;;
+      # 絶対パス・ホームへ移れば、cd - や popd で分からなくなった位置もはっきりする
+      /* | [A-Za-z]:* | '"/'* | '"'[A-Za-z]:* | "'/"* | '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}'*) DIR_UNKNOWN=0 ;;
+    esac
+    dir=$(resolve_dir "$dir" "$target")
+  elif [[ $seg =~ ^cd[[:space:]]*$ ]]; then
+    dir=$HOME   # 引数の無い cd はホームへ移る
+    DIR_UNKNOWN=0
+  elif [[ $seg =~ ^popd([[:space:]]|$) ]]; then
+    DIR_UNKNOWN=1
+  else
+    handle_git "$seg" "$gitenv"
+  fi
+  # サブシェルの終わりの後は、入る前の位置に戻す（(cd x && git add y) && git commit の commit は元の位置で動く）
+  if [ -n "$SUB_DIR" ] && [[ $raw =~ $SUB_CLOSE_RE ]]; then
+    dir=$SUB_DIR
+    SUB_DIR=""
+  fi
 done 3< <(printf '%s\n' "$COMMAND" | sed -E 's/&&|\|\||;|\|/\n/g')
+# 最後まで止めるべきものが無く、特定できない commit / push があったときだけ、確認を求める
+((PENDING_ASK)) && ask "$UNSURE_MSG（該当: $PENDING_WHY）"
 exit 0

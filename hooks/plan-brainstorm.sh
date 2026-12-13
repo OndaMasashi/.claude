@@ -10,11 +10,11 @@ cat > /dev/null
 GUIDE="$HOME/.claude/plan-mode-guide.md"
 if [ -f "$GUIDE" ]; then
   # jq は Windows 版なので、読むファイルのパスは C:/ の形で渡す
-  jq -nc --rawfile ctx "$(cygpath -m "$GUIDE")" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}' | tr -d '\r'
+  ctx_arg=(--rawfile ctx "$(cygpath -m "$GUIDE")")
 else
   # 手順のファイルが無いときも、最低限の手順だけは渡す
-  jq -nc --arg ctx "CLAUDE.md の計画の手順（目的確認→アプローチ比較→段階的質問→YAGNI）に従ってください。~/.claude/plan-mode-guide.md が見つかりません。" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}' | tr -d '\r'
+  ctx_arg=(--arg ctx "CLAUDE.md の計画の手順（目的確認→アプローチ比較→段階的質問→YAGNI）に従ってください。~/.claude/plan-mode-guide.md が見つかりません。")
 fi
+jq -nc "${ctx_arg[@]}" \
+  '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}' | tr -d '\r'
 exit 0

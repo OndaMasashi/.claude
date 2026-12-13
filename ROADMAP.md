@@ -15,8 +15,7 @@
 | :--- | :--- | :--- | :--- |
 | 🔴 高 | C ドライブの空き 17GB（97%）。会話記録 `projects/` が 15GB（lite-movie-creator だけで 12.8GB、1 件最大 1.0GB）。退避か `cleanupPeriodDays` の短縮かは本人判断 | `projects/`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
 | 🟡 中 | PowerShell ツールで打った git commit / push は秘密情報の検査を通らない（block-secrets.sh は Bash ツールだけに登録。主シェルは PowerShell）。PowerShell 用の検査を作るかは本人判断 | `settings.json` の hooks、`hooks/block-ps-destructive.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
-| 🟡 中 | 秘密情報の検査の残り 2 件（プラグインの自動レビュー・中程度）。(1) 検査中の `git add` が cd 先の `.git/config` のフィルタを許可の前に動かす（他人が設定を仕込めるフォルダで悪用されうる）→ リポジトリの設定を読まない一時の git（index と中身だけを写す）で再現する。(2) 検査先を特定できないと黙って通す（`cd "$VAR"`、`GIT_DIR=... git commit`、`--git-dir=` / `--work-tree=`、サブシェルを出た後）→ セッションの作業フォルダも検査するか、確認を求める側に倒す | `hooks/block-secrets.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
-| 🔵 低 | 秘密情報の検査・削除ガードの細部: `bash -c "git ..."`・設定だけで変えた push の行き先・同じコマンドの git reset は見ない／引用符や heredoc の中の区切りで多めに反応する／`rm -r $(..) -f` と変数の `-f` は見ない | `hooks/block-secrets.sh`, `hooks/git-command-common.sh`, `hooks/block-rm.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 🔵 低 | 秘密情報の検査・削除ガードの細部: `bash -c "git ..."`・設定だけで変えた push の行き先・同じコマンドの git reset は見ない／引用符や heredoc の中の区切りで多めに反応する／`rm -r $(..) -f` と変数の `-f` は見ない／検査の前の rev-parse 等が cd 先の .git/config の include（共有フォルダのパス）を読みうる（未実測）／コマンド置換の中の cd が外へ漏れる | `hooks/block-secrets.sh`, `hooks/git-command-common.sh`, `hooks/block-rm.sh` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 🔵 低 | フックの試験台本（176 件）が作業用フォルダにしか無い。`hooks/tests/` に残してフック変更時に流すかは本人判断 | `hooks/` | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 🔵 低 | 確認なしで使える許可に `publish_files`（ファイルを Artifact として公開）と X（x.com）のブラウザ操作がある（プラグインの自動レビューの指摘）。残すかは本人判断 | `settings.json` の permissions.allow | — |
 | 🔵 低 | コマンド記録 108MB・切り替え無し・伏せ字 3 種のみ／通知モジュール未導入で通知が出ない／文書に無い deny パス形式 | `hooks/log-bash.sh`, `hooks/notify.sh`, `settings.json` | [improvement_list/2026-12-13_harness-check.md](improvement_list/2026-12-13_harness-check.md) |
@@ -31,6 +30,7 @@
 | 完了日 | 概要 | 記録 |
 | :--- | :--- | :--- |
 | 2026-12-13 | コミット時のフック 2 本が実コミットの 64% で動かなかった件、計画モードの誘導が届かない件、削除ガードの抜け道（Bash 側。PowerShell 側は本人判断で対象外）、`.gitignore` の追加。秘密情報の検査が見ていなかった形（同じコマンドの git init、`git commit <path>`、上流以外への push）も追加で対応 | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
+| 2026-12-13 | 秘密情報の検査の残り 2 件（許可前のフィルタ実行・検査先を特定できないときの素通り）。設定を読まない一時の git で再現し、特定できない形は確認を求める | [improvement_list/2026-12-13_fix-hook-gaps.md](improvement_list/2026-12-13_fix-hook-gaps.md) |
 | 2026-12-13 | グローバル CLAUDE.md を 200 行未満に整理（242 → 153 行。計画モードの手順と MCP の登録手順を別ファイルへ、計画モードの手順はフックで渡す）。global.md にも同等の変更 | [improvement_list/2026-12-13_claude-md-slim.md](improvement_list/2026-12-13_claude-md-slim.md) |
 | 2026-12-13 | 約 6 週間分の未コミット（11/04〜）を中身ごとに 6 つのコミットに分けて公開リポジトリへ push（本人承認） | git の履歴（Dependabot・CLAUDE.md と設定・tech-versions・プラグイン・フック修正） |
 | 2026-12-13 | tech-versions の Node.js・Python の行が 10 月で止まっていた件（世代の変化に追従する取り方へ） | [improvement_list/2026-12-13_tech-versions-generation.md](improvement_list/2026-12-13_tech-versions-generation.md) |

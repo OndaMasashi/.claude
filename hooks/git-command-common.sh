@@ -15,8 +15,8 @@ GIT_OPT_ARG='(("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]"'"'"';&|])+)'
 # 引用符の直後は入れない（echo "git commit" を拾わないため）。block-rm.sh にも同じ考え方の定義がある（あちらは引用符も含む）
 CMD_POS_RE='(^|[;&|(`{!]|\$\(|(^|[[:space:]])(then|do|else|elif|if|while|until)[[:space:]])([[:space:]]*((env|sudo|command|exec|nohup|time)[[:space:]]+|timeout[[:space:]]+[^[:space:]]+[[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+))*[[:space:]]*'
 
-# git とサブコマンドの間の全体の指定（-C <dir>、-c <key=value>、--no-pager、--git-dir=... など）
-GIT_GLOBAL_OPTS_RE='([[:space:]]+(-[Cc][[:space:]]+'"$GIT_OPT_ARG"'|--[a-z-]+(=[^[:space:];&|]+)?))*'
+# git とサブコマンドの間の全体の指定（-C <dir>、-c <key=value>、--no-pager、--git-dir=<path>、--git-dir <path> など）
+GIT_GLOBAL_OPTS_RE='([[:space:]]+(-[Cc][[:space:]]+'"$GIT_OPT_ARG"'|--(git-dir|work-tree|namespace)[[:space:]]+'"$GIT_OPT_ARG"'|--[a-z-]+(=[^[:space:];&|]+)?))*'
 
 # $1 のコマンド文字列に、コマンドの位置にある git $2 が含まれるか。
 # echo 'git commit' のような引用符の中の文字列は拾わない。git commit-tree も拾わない。
