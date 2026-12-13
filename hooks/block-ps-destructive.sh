@@ -53,4 +53,9 @@ if echo "$COMMAND" | grep -qiE 'Set-ExecutionPolicy[[:space:]]+[^|;]*(Unrestrict
   deny "Set-ExecutionPolicy weakening is blocked by PowerShell guard hook"
 fi
 
+# 9. .NET 経由の再帰削除 ([System.IO.Directory]::Delete(path, $true) / (Get-Item x).Delete($true) 等)
+if echo "$COMMAND" | grep -qiE '\[(System\.)?(IO\.)?Directory\]::Delete\b|\.Delete\([^)]*\$true'; then
+  deny ".NET recursive delete is blocked by PowerShell guard hook"
+fi
+
 exit 0

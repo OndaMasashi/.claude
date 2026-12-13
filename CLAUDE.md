@@ -19,6 +19,14 @@
 - 人間用閲覧資料 `~/.claude/skills-catalog.md` は保守している（オンデマンド。必要時のみ Read で参照）
 - 詳細な運用ルールはリポジトリの `c:\work\utility\skills-main\CLAUDE.md` を参照
 
+### MCP の置き場所
+
+- **全体（user スコープ）に置く MCP は notebooklm と reverve-rag だけ**（2026-12-06。セッションを1つ開くたびに全体の MCP が1組ずつ起動し、Claude Code 4つと Antigravity 2つで MCP のプロセスが約50個・約1.2GB になったため）
+- **reverve-hp（HP の GA4・Search Console・Google 広告）は reverve-HP・reverve営業管理・reverve_RAG_DB・anything の4フォルダだけに local スコープで登録している**。同じフォルダでも Antigravity から開くと `c:/work/…`、ターミナルから開くと `C:/work/…` という別の登録になるので、両方に入れてある。ほかのフォルダで要るときは本人に知らせてから足す。設定に Google 広告の鍵が入っているので、値を画面に出さず、node で `~/.claude.json` の既存の登録を読んで `claude mcp add-json reverve-hp <JSON> -s local` に渡す
+- **chrome-devtools は全体に置かない**（ブラウザの操作は Claude in Chrome で足りる）。要るときだけ、そのフォルダで `claude mcp add chrome-devtools -s local -- node C:/Users/Masashi.Onda/AppData/Roaming/npm/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js`
+- **Vercel の MCP は全体（user スコープ）に置かず、使うプロジェクトだけに local スコープで登録している**（2026-11-21。名前 約 230 個が全プロジェクトに載るのを避けるため）
+- Vercel にデプロイするプロジェクトで Vercel の MCP の道具が一覧に無ければ、本人に知らせてから `claude mcp add --transport http --scope local vercel https://mcp.vercel.com` をそのプロジェクトのフォルダで実行する（その後 `/mcp` で認証）。`.vercel/` か `vercel.json` があれば Vercel のプロジェクト
+
 ### ナレッジ参照先
 
 - Claude活用事例: `c:\work\CLAUDE_docs\claude_resources\use-cases\` (85件) — 類似ユースケースのプロンプト例・機能・ワークフローの参考に
@@ -133,6 +141,20 @@ Plan Mode で計画を作成する際、不明点や曖昧な要件のうち読�
 ### 自動化・スケジュール化の選択肢
 
 タスク完了時に「N 日後 / 定期的に X を確認」のような将来 TODO が残ったら、**必ず候補として提示する**: ローカル非依存なら **CCR (`/schedule` claude.ai routine)**（PC OFF でもクラウド実行・GitHub 連携・cron は1時間以上間隔・claude.ai 認証で API 課金なし）、ローカル PC / local file / 未連携 MCP 依存なら Agent SDK / cron。継続実行系は `/loop`（時間間隔）/ `/goal`（完了条件まで自律・基準曖昧だと暴走）/ BG エージェント（引き継ぎ）/ CCR（クラウド・PC OFF）を使い分け。詳細・典型ユースは `~/.claude/orchestration-guide.md`。
+
+### Web 画面の自動操作の選び方
+
+Web の画面を自動で操作する前に、下の表で手段を選び、選んだ理由を 1 行添える。
+
+| 場面 | 使う手段 |
+| :-- | :-- |
+| ログインが要る外のサイトで 1 回きり | 本人の手か Claude in Chrome（`/chrome` でつなぐ。本人の Chrome のログインをそのまま使う） |
+| 決まった手順を繰り返す・自作アプリの試験・ローカルの画面 | Playwright（`webapp-testing` スキル） |
+| 規約が自動の操作を禁じるサイト | どちらも使わず本人の手 |
+
+- Claude in Chrome は本人の本物のアカウントで動く。本人が画面で合わせた設定は読むだけにして替えない。1 手ずつ進むので遅く、アップロードは 10 MB まで
+- Playwright と chrome-devtools の自前のブラウザは、Google のログインを断られる。外のサイトでは画面の作りが変わると止まる
+- 外のサイトでは、先に規約の自動操作の条項を確かめる（どちらの手段でも自動の操作に当たる）
 
 ### モデル開発リファレンス
 

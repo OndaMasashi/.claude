@@ -13,6 +13,7 @@
       "Edit",
       "Write",
       "MultiEdit",
+      "Edit(~/.claude/skills/**)",
       "Read",
       "Grep",
       "Glob",
@@ -22,9 +23,28 @@
       "mcp__reverve-rag__semantic_search",
       "mcp__reverve-rag__get_document",
       "mcp__chrome-devtools__take_snapshot",
-      "Bash(npx wrangler d1 execute:*)"
+      "Bash(npx wrangler d1 execute:*)",
+      "mcp__claude-vscode__getOpenEditors",
+      "mcp__claude-artifacts__publish_files",
+      "ClaudeInChromeDomain(x.com)",
+      "mcp__notebooklm__notebook_get",
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "ClaudeInChromeDomain(reverve-consulting.com)",
+      "mcp__claude-in-chrome__select_browser",
+      "mcp__suno__audio-retrieve",
+      "mcp__suno__voices-list",
+      "mcp__suno__account-usage",
+      "mcp__suno__audio-covers-create",
+      "mcp__suno__audio-wait",
+      "mcp__suno__audio-create",
+      "mcp__claude_ai_Google_Drive__get_file_metadata",
+      "ClaudeInChromeDomain(drive.usercontent.google.com)"
     ],
     "deny": [
+      "Read(//**/.env)",
+      "Read(//**/.env.*)",
+      "Edit(//**/.env)",
+      "Edit(//**/.env.*)",
       "Edit(c:/Users/Masashi.Onda/.claude/settings.json)",
       "Write(c:/Users/Masashi.Onda/.claude/settings.json)",
       "Edit(/c/Users/Masashi.Onda/.claude/settings.json)",
@@ -54,10 +74,10 @@
     "additionalDirectories": [
       "\\tmp",
       "C:\\Users\\Masashi.Onda\\AppData\\Local\\Temp",
-      "C:\\Users\\MASASH~1.OND\\AppData\\Local\\Temp"
+      "C:\\Users\\MASASH~1.OND\\AppData\\Local\\Temp",
+      "C:\\work\\utility\\skills-main"
     ]
   },
-  "model": "opus[1m]",
   "hooks": {
     "PreToolUse": [
       {
@@ -198,16 +218,42 @@
   },
   "modelSettings": {
     "claude-opus-5": {
-      "effortLevel": "xhigh"
+      "effortLevel": "xhigh",
+      "autoCompactWindow": 1000000
     },
     "claude-opus-5-5": {
-      "effortLevel": "xhigh"
+      "effortLevel": "xhigh",
+      "autoCompactWindow": 1000000
     },
     "claude-fable-5-1": {
-      "effortLevel": "xhigh"
+      "effortLevel": "xhigh",
+      "autoCompactWindow": 1000000
+    },
+    "claude-fable-5-2": {
+      "effortLevel": "high",
+      "autoCompactWindow": 1000000
+    },
+    "claude-sonnet-5-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-haiku-5-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-sonnet-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-fable-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-4-8": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-4-7": {
+      "autoCompactWindow": 1000000
     }
   },
   "autoUpdatesChannel": "latest",
+  "tui": "fullscreen",
   "showThinkingSummaries": true,
   "agentPushNotifEnabled": true
 }
