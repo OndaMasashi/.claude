@@ -41,7 +41,8 @@
       "ClaudeInChromeDomain(drive.usercontent.google.com)",
       "Skill(updmd)",
       "Skill(commit)",
-      "ClaudeInChromeDomain(c.ecomic-app.com)"
+      "ClaudeInChromeDomain(c.ecomic-app.com)",
+      "ClaudeInChromeDomain(drive.google.com)"
     ],
     "deny": [
       "Read(//**/.env)",
@@ -78,8 +79,7 @@
       "\\tmp",
       "C:\\Users\\Masashi.Onda\\AppData\\Local\\Temp",
       "C:\\Users\\MASASH~1.OND\\AppData\\Local\\Temp",
-      "C:\\work\\utility\\skills-main",
-      "c:\\Users\\Masashi.Onda\\.claude"
+      "C:\\work\\utility\\skills-main"
     ]
   },
   "hooks": {
