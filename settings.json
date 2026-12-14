@@ -40,7 +40,8 @@
       "mcp__claude_ai_Google_Drive__get_file_metadata",
       "ClaudeInChromeDomain(drive.usercontent.google.com)",
       "Skill(updmd)",
-      "Skill(commit)"
+      "Skill(commit)",
+      "ClaudeInChromeDomain(c.ecomic-app.com)"
     ],
     "deny": [
       "Read(//**/.env)",
@@ -77,7 +78,8 @@
       "\\tmp",
       "C:\\Users\\Masashi.Onda\\AppData\\Local\\Temp",
       "C:\\Users\\MASASH~1.OND\\AppData\\Local\\Temp",
-      "C:\\work\\utility\\skills-main"
+      "C:\\work\\utility\\skills-main",
+      "c:\\Users\\Masashi.Onda\\.claude"
     ]
   },
   "hooks": {
