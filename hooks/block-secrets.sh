@@ -25,6 +25,11 @@
 #   - 止めるときの出力を、非推奨のトップレベル decision:block から hookSpecificOutput.permissionDecision へ移した。
 #     理由の文に秘密の値そのものを載せない（以前は一致した行をそのまま理由に入れていた）。
 #
+# 2026-12-14 変更（improvement_list/2026-12-14_quoted-git-forms.md）:
+#   - 引用符と \ で崩した書き方を、bash が実際に動かす語に直してから読む（git "commit"、"git" commit、\git、
+#     /usr/bin/git、GIT、"cd" repo、GIT_DIR="a b" git commit、env GIT_"DIR"=x git commit、export GIT_"DIR"=x）。
+#   - 行頭のタブの後の入れ子のサブシェルを数え、入れ子の後は絶対パスへの cd でも位置不明を解かない。
+#
 # Hook script intentionally contains NO project-specific secret literals.
 # Project-specific legacy secrets are matched via LEGACY_SECRET_HASHES env var
 # (space-separated SHA256 hex values; user populates after rotation).
@@ -89,8 +94,15 @@ fi
 case $0 in */*) HOOK_DIR=${0%/*} ;; *) HOOK_DIR=. ;; esac
 . "$HOOK_DIR/git-command-common.sh" 2>/dev/null || exit 0
 # 入口は緩くふるう（git と commit / push の語があるかだけ）。細かい判定を入口と本体の 2 か所に持つと、
-# 入口だけで見落とす（env "GIT_DIR=..." git commit、git "--git-dir=..." commit）ので、判定は本体のループに集める
-[[ $COMMAND == *git* && ($COMMAND == *commit* || $COMMAND == *push*) ]] || exit 0
+# 入口だけで見落とす（env "GIT_DIR=..." git commit、git "--git-dir=..." commit）ので、判定は本体のループに集める。
+# 小文字にそろえ、文字のあいだに引用符と \ が挟まっていても見る（git c"omm"it、git co\mmit、GIT commit も本体へ回す）。
+# 引用符と \ を ${COMMAND//[\"\'\\]/} で外してから見ると、bash の置き換えは大きな文字列で時間が 2 乗に延びる
+# （118KB の heredoc で約 9 秒）ので、外さずに正規表現で見る
+QUOTES='["'"'"'\\]*'   # 語の文字のあいだに挟まってよい引用符と \ の並び（bash は外して読む）
+ENTRY_GIT_RE="g${QUOTES}i${QUOTES}t"
+ENTRY_COMMIT_PUSH_RE="c${QUOTES}o${QUOTES}m${QUOTES}m${QUOTES}i${QUOTES}t|p${QUOTES}u${QUOTES}s${QUOTES}h"
+ENTRY=${COMMAND,,}
+[[ $ENTRY =~ $ENTRY_GIT_RE && $ENTRY =~ $ENTRY_COMMIT_PUSH_RE ]] || exit 0
 
 # 再現に使う一時フォルダには、未コミットのファイルの中身（.env など）の写しが入る。時間切れや中断で終わっても消す
 CLEANUP_DIR=""
@@ -455,22 +467,23 @@ GIT_C_RE='^[[:space:]]+-([Cc])[[:space:]]+'"$GIT_OPT_ARG"'(.*)$'   # 組: 1=C �
 # 値を空白で区切る全体の指定（--git-dir <path> など）。組: 1=名前、2=値、3=値の中の部分、4=残り
 GIT_VALOPT_RE='^[[:space:]]+--(git-dir|work-tree|namespace)[[:space:]]+'"$GIT_OPT_ARG"'(.*)$'
 GIT_LONG_RE='^[[:space:]]+--[a-z-]+(=[^[:space:];&|]+)?(.*)$'   # --no-pager など（行き先は変えない）
-GIT_SUB_RE='^[[:space:]]+([a-z][a-z-]*)([[:space:])<>].*)?$'   # サブコマンドの直後は空白・行末のほか ) < > でもよい（git push)、git push>/dev/null）
 GIT_FLAG_RE='^[[:space:]]+-[A-Za-z]([[:space:]].*)$'   # -P（--no-pager）のような値を取らない 1 文字の全体指定
 
 # サブシェルの始まり（( で始まる断片。{ ( や ! ( も）と終わり（) で終わる断片。後ろに >/dev/null 2>&1 や & や } が続いてもよい）
 SUB_OPEN_RE='^[[:space:]{!]*\('
 SUB_CLOSE_RE='\)[[:space:]]*(([0-9]*[<>]+&?[^[:space:]]*|&)[[:space:]]*)*\}?[[:space:]]*$'
-# git の行き先や中身を変える環境変数
-GIT_ENV_RE='(^|[[:space:](])GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)='
-GIT_DIR_OPT_RE='[[:space:]]--(git-dir|work-tree)([=[:space:]]|$)'
-# 引用符で囲んで始まる「"GIT_DIR=..."」「"--git-dir..."」。引用符の中身を取り除く判定では見えないので、別に見る
-# （コミットメッセージの途中に出てくる語には反応しない。メッセージが GIT_DIR= で始まるときだけ、確認が増える）
-GIT_ENV_QUOTED_RE='(^|[[:space:]])["'"'"']GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)='
-GIT_DIR_OPT_QUOTED_RE='[[:space:]]["'"'"']--(git-dir|work-tree)'
-COMMIT_WORD_RE='[[:space:]](commit|push)([[:space:];&|)<>]|$)'
-QUOTED_RE='"[^"]*"|'"'"'[^'"'"']*'"'"
-UNSURE_MSG="秘密情報の検査: この git commit / push がどのリポジトリで、どの中身で動くかを、フックが特定できない（変数のパス、GIT_DIR= などの環境変数、--git-dir / --work-tree、cd - / popd、まだ無いフォルダ、検査の失敗のどれか）。コミット・push される中身に .env や鍵の形が無いことを確かめてから許可してください。決まったパスへの cd か git -C で書くと、フックが自動で検査する。"
+# 次の 3 つは、tokenize で引用符と \ を外した語に当てる。語の先頭で見るので、コミットメッセージの途中の語
+# （-m "doc GIT_DIR=x"）には反応せず、引用符で崩した書き方（GIT_"DIR"=x、"GIT_DIR=a b"、--"git-dir"=x）は拾う。
+# メッセージが GIT_DIR= や --git-dir で始まるときだけ、確認が増える
+GIT_ENV_WORD_RE='^[{!]*GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)='   # git の行き先や中身を変える環境変数
+GIT_DIR_OPT_WORD_RE='^--(git-dir|work-tree)(=|$)'
+COMMIT_PUSH_WORD_RE='^(commit|push)$'
+# 語に分ける前のふるい。語に分けるのは遅く、長い 1 行で時間が大きく延びる（40KB の 1 行で直す前の 5 倍）ので、
+# GIT_ENV_WORD_RE・GIT_DIR_OPT_WORD_RE に合う語がありうる断片だけを分ける。字のあいだに引用符と \ を挟んでもよい（GIT_"DIR"、--"git-dir"）
+GIT_ENV_LOOSE_RE="G${QUOTES}I${QUOTES}T${QUOTES}_${QUOTES}(D${QUOTES}I${QUOTES}R|W${QUOTES}O${QUOTES}R${QUOTES}K|I${QUOTES}N${QUOTES}D${QUOTES}E${QUOTES}X|C${QUOTES}O${QUOTES}M${QUOTES}M${QUOTES}O${QUOTES}N|O${QUOTES}B${QUOTES}J${QUOTES}E${QUOTES}C${QUOTES}T)"
+GIT_DIR_OPT_LOOSE_RE="-${QUOTES}-${QUOTES}(g${QUOTES}i${QUOTES}t${QUOTES}-${QUOTES}d${QUOTES}i${QUOTES}r|w${QUOTES}o${QUOTES}r${QUOTES}k${QUOTES}-${QUOTES}t${QUOTES}r${QUOTES}e${QUOTES}e)"
+TOKENIZE_MAX=8000   # これより長い断片は語に分けず、どの語も合うものとして扱う（確認を求める側に倒す）
+UNSURE_MSG="秘密情報の検査: この git commit / push がどのリポジトリで、どの中身で動くかを、フックが特定できない（変数のパス、GIT_DIR= などの環境変数、--git-dir / --work-tree、cd - / popd、入れ子のサブシェル、まだ無いフォルダ、読み取れない書き方、検査の失敗のどれか）。コミット・push される中身に .env や鍵の形が無いことを確かめてから許可してください。決まったパスへの cd か git -C で書くと、フックが自動で検査する。"
 PENDING_ASK=0 PENDING_WHY=""
 
 # 確認を求める理由を覚えておく（その場では出さず、コマンドの最後まで検査してから出す。後ろに止めるべきコミットがあれば、
@@ -480,21 +493,70 @@ mark_unsure() {
   [ -n "$PENDING_WHY" ] || PENDING_WHY=$1
 }
 
-# 引用符の中身を取り除いて UNQUOTED に入れる（コミットメッセージの中の「GIT_DIR=」「--git-dir」で確認を求めないため）
-strip_quotes() {
-  local s=$1
-  while [[ $s =~ $QUOTED_RE ]]; do s=${s/"${BASH_REMATCH[0]}"/}; done
-  UNQUOTED=$s
+# 断片 $1 を語に分け、引用符と \ を外した語を TOKENS に入れる（"GIT_DIR=a b" は GIT_DIR=a b の 1 語、GIT_"DIR"=x は GIT_DIR=x）
+tokenize() {
+  local s=$1 len
+  TOKENS=() TOKENS_OVERFLOW=0
+  # 1 語ごとに残りの文字列を写し直すので、時間は長さの 2 乗で延びる。長すぎる断片は分けない（has_token は常に「合う」）
+  if ((${#s} > TOKENIZE_MAX)); then TOKENS_OVERFLOW=1; return 0; fi
+  while [ -n "$s" ]; do
+    if [[ $s =~ $SHELL_WORD_RE ]]; then
+      len=${#BASH_REMATCH[0]}
+      dequote "${BASH_REMATCH[1]}"
+      TOKENS+=("$DEQUOTED")
+    elif [[ $s =~ ^[[:space:]]*. ]]; then
+      len=${#BASH_REMATCH[0]}   # 語にならない 1 文字（閉じていない引用符、( ) など）を飛ばす
+    else
+      # 文字として読めないバイト（UTF-8 でない）には . も合わない。何も進まないと回り続けてフックが時間切れまで返らないので、
+      # 1 文字ずつ必ず進める（何も指定しないと、Git Bash の文字の設定は C.UTF-8）
+      len=1
+    fi
+    s=${s:len}
+  done
+}
+
+# TOKENS に、正規表現 $1 に合う語があるか（長すぎて語に分けなかった断片では、合うものとして扱う）
+has_token() {
+  local t
+  ((TOKENS_OVERFLOW)) && return 0
+  for t in "${TOKENS[@]}"; do
+    [[ $t =~ $1 ]] && return 0
+  done
+  return 1
+}
+
+# 断片 $1 の先頭の語（コマンド名）から引用符・\ を外し、cd / pushd / popd / git なら、その素の名前に書き直して
+# NORMALIZED に入れる（"git"、\git、g\it、$'git'、"cd"、c\d を見落とさないため）。
+# git はパス（/usr/bin/git、C:\...\git.exe）でも動き、大文字小文字と .exe を区別しない（Windows では GIT も git.exe を起動する）。
+# cd / pushd / popd は bash の組み込みなので、名前そのもの（小文字・パス無し）のときだけ（./tools/cd は別のコマンド）
+normalize_cmd_word() {
+  local s=$1 w as_escape len
+  NORMALIZED=$s
+  [[ $s =~ $SHELL_WORD_RE ]] || return 0
+  len=${#BASH_REMATCH[0]}
+  w=${BASH_REMATCH[1]//\$[\"\']/\"}
+  w=${w//[\"\']/}
+  as_escape=${w//\\/}   # \ を文字の前の飾りとして外した名前（g\it は git、c\d は cd）
+  case $as_escape in cd | pushd | popd) NORMALIZED=$as_escape${s:len}; return 0 ;; esac
+  # \ はパスの区切り（"C:\...\git.exe"）にも飾り（g\it）にもなる。まとめて外すと前者を、パスとして切ると後者を
+  # 見落とすので、両方の読み方で見て、どちらかが git なら書き直す
+  for w in "${w##*[/\\]}" "${as_escape##*/}"; do
+    w=${w//\\/}
+    case ${w,,} in git | git.exe) NORMALIZED=git${s:len}; return 0 ;; esac
+  done
 }
 
 # 区切った 1 つの断片の git を見る。$1=先頭の飾りを外した断片 $2=GIT_DIR= などを前に付けていれば 1
 handle_git() {
-  local seg=$1 unsure=$2 rest gdir sub="" sub_args="" idir bare expect w
+  local seg=$1 unsure=$2 rest gdir sub="" sub_args="" idir bare expect w len
   [[ $seg =~ ^git([[:space:]].*)$ ]] || return 0
   rest=${BASH_REMATCH[1]}
-  ((DIR_UNKNOWN)) && unsure=1
-  strip_quotes "$seg"
-  [[ $UNQUOTED =~ $GIT_DIR_OPT_RE || $seg =~ $GIT_DIR_OPT_QUOTED_RE ]] && unsure=1
+  ((DIR_UNKNOWN || NEST_UNKNOWN)) && unsure=1
+  # --git-dir / --work-tree（--"git-dir" のように崩した形も）。語に分けるのは、それらしい字の並びがあるときだけ
+  if [[ $seg =~ $GIT_DIR_OPT_LOOSE_RE ]]; then
+    tokenize "$seg"
+    has_token "$GIT_DIR_OPT_WORD_RE" && unsure=1
+  fi
   gdir=$dir
   while :; do
     if [[ $rest =~ $GIT_C_RE ]]; then
@@ -511,19 +573,26 @@ handle_git() {
     fi
   done
   [[ $gdir == *[\$\`]* ]] && unsure=1   # $HOME・$PWD 以外の変数やコマンドの置き換えが残った
-  if [[ $rest =~ $GIT_SUB_RE ]]; then
-    sub=${BASH_REMATCH[1]} sub_args=${BASH_REMATCH[2]}
+  # サブコマンドは引用符と \ を外して読む（git "commit"、git c"omm"it、git co\mmit も commit）。
+  # 直後は空白・行末のほか ) < > でもよい（git push)、git push>/dev/null。語はそこで切れる）
+  if [[ $rest =~ $SHELL_WORD_RE ]]; then
+    len=${#BASH_REMATCH[0]}
+    dequote "${BASH_REMATCH[1]}"
+    [[ $DEQUOTED =~ ^[a-z][a-z-]*$ ]] && sub=$DEQUOTED sub_args=${rest:len}
   fi
-  # 行き先を特定できない git で commit / push をするなら、黙って通さず確認を求める（理由を覚えて、検査は続ける）
-  # （サブコマンドを読み取れない形のために、引用符の外の語でも見る）
-  if ((unsure)) && [[ $sub == commit || $sub == push || $UNQUOTED =~ $COMMIT_WORD_RE ]]; then
-    mark_unsure "${seg:0:120}"
-    return 0
-  fi
-  # サブコマンドを読み取れないのに commit / push の語がある（読めない全体の指定など）なら、黙って通さず確認を求める
-  if [ -z "$sub" ] && [[ $UNQUOTED =~ $COMMIT_WORD_RE ]]; then
-    mark_unsure "${seg:0:120}"
-    return 0
+  # 行き先を特定できない git で commit / push をするなら、黙って通さず確認を求める（理由を覚えて、検査は続ける）。
+  # サブコマンドを読み取れない（引用符で囲んだ全体の指定など）のに、断片のどこかに commit / push の語があるときも同じ。
+  # 語に分けるのは、ここに来たときだけ（ふつうの git commit / push では分けない）
+  if ((unsure)) || [ -z "$sub" ]; then
+    if [[ $sub == commit || $sub == push ]]; then
+      mark_unsure "${seg:0:120}"
+      return 0
+    fi
+    tokenize "$seg"
+    if has_token "$COMMIT_PUSH_WORD_RE"; then
+      mark_unsure "${seg:0:120}"
+      return 0
+    fi
   fi
   case $sub in
     init)
@@ -558,25 +627,31 @@ handle_git() {
 dir=$( { [ -n "$CWD" ] && cygpath -u "$CWD" 2>/dev/null; } || pwd)
 ADD_LINES=""
 INIT_DIRS=""
-DIR_UNKNOWN=0   # cd - や popd の後は、どこにいるか追えない
+DIR_UNKNOWN=0   # cd - や popd の後は、どこにいるか追えない（絶対パスへ移れば戻る）
+NEST_UNKNOWN=0  # 入れ子のサブシェルの後は、どこにいるか追えない（中の cd は外に効かないので、絶対パスへ移っても戻さない）
 GIT_ENV_SEEN=0  # GIT_DIR= などをどこかで設定した
 SUB_DIR=""      # サブシェルに入る前の位置（1 段だけ）
 ADD_UNSURE=""   # 行き先を特定できない git add があった（その断片）
 while IFS= read -r raw <&3; do
   # GIT_DIR などは、別の文で設定（export GIT_DIR=... && git commit、GIT_DIR=...; git commit）しても
-  # 後ろの git に効くので、一度見たら以後ずっと「行き先を特定できない」とする（引用符の中の語は見ない）
-  strip_quotes "$raw"
-  [[ $UNQUOTED =~ $GIT_ENV_RE || $raw =~ $GIT_ENV_QUOTED_RE ]] && GIT_ENV_SEEN=1
+  # 後ろの git に効くので、一度見たら以後ずっと「行き先を特定できない」とする（語の先頭だけを見る）。
+  # 語に分けるのは遅い（短い行 1000 行で約 0.9 秒）ので、GIT_ の字が並ぶ断片だけを分ける
+  if [[ $raw =~ $GIT_ENV_LOOSE_RE ]]; then
+    tokenize "$raw"
+    has_token "$GIT_ENV_WORD_RE" && GIT_ENV_SEEN=1
+  fi
   gitenv=$GIT_ENV_SEEN
   # サブシェルの位置は 1 段だけ覚える。入れ子（2 段目の ( ）になったら、位置を追えないので確認を求める側に倒す
+  # （先頭の ( を数えるとき、タブも空白と同じに飛ばす）
   if [[ $raw =~ $SUB_OPEN_RE ]]; then
-    lead=${raw%%[!\ \({!]*}
+    lead=${raw%%[![:space:]({!]*}
     opens=${lead//[!(]/}
-    if [ -n "$SUB_DIR" ] || ((${#opens} > 1)); then DIR_UNKNOWN=1; else SUB_DIR=$dir; fi
+    if [ -n "$SUB_DIR" ] || ((${#opens} > 1)); then NEST_UNKNOWN=1; else SUB_DIR=$dir; fi
   fi
-  # 先頭の ( { ! と then / do / if、VAR=値・env・timeout などを外す（has_git_subcommand と同じ範囲を受ける）
+  # 先頭の ( { ! と then / do / if、VAR=値・env・timeout などを外し、コマンド名の引用符などを外す
   strip_cmd_prefix "$raw"
-  seg=$STRIPPED
+  normalize_cmd_word "$STRIPPED"
+  seg=$NORMALIZED
   if [[ $seg =~ $CD_RE ]]; then
     target=${BASH_REMATCH[4]}
     case $target in

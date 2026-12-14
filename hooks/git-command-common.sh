@@ -37,17 +37,43 @@ has_git_subcommand() {
   return 1
 }
 
+# シェルの 1 語。引用符で囲んだ部分（"a b"、'x'）と \ の付いた文字を含んでよい（c"omm"it、\git、GIT_DIR="a b"）。
+# 組 1 が語。閉じていない引用符と、語の区切りになる ; & | < > ( ) は語に入れない
+SHELL_WORD_RE='^[[:space:]]*(("[^"]*"|'"'"'[^'"'"']*'"'"'|\\.|[^[:space:]"'"'"'\\;&|<>()])+)'
+# strip_cmd_prefix 用の 1 語。上に加えて、値の中のコマンドの置き換え（VAR=$(date +%s)、VAR=$((1+2))、VAR=`date`）も
+# 1 語に含める（( で切ると「date) git commit」が残り、後ろの git を見落とす）。入れ子の $( ) は最初の ) で切れる
+PREFIX_WORD_RE='^[[:space:]]*((\$\(\([^)]*\)\)|\$\([^)]*\)|`[^`]*`|"[^"]*"|'"'"'[^'"'"']*'"'"'|\\.|[^[:space:]"'"'"'\\;&|<>()`])+)'
+
+# 語 $1 から引用符と \ を外して DEQUOTED に入れる（bash が実行するときの語に近づける。$ や * は展開しない）。
+# $'...' と $"..." の $ も外す（bash は git $'commit' を git commit として動かす）
+dequote() {
+  local w=${1//\$[\"\']/\"}
+  DEQUOTED=${w//[\"\'\\]/}
+}
+
 # && || ; | で区切った 1 つのコマンド $1 から、先頭の ( { ! と then / do / if などの語、
 # VAR=値・env・sudo・command・exec・nohup・time・timeout <秒> を外して、結果を STRIPPED に入れる。
-# block-secrets.sh が「この断片は cd か git か」を見る前に使う（has_git_subcommand と同じ範囲を受けるため）。
+# 語は引用符と \ を外して比べる（GIT_DIR="a b"、env "GIT_DIR=a b"、env GIT_"DIR"=x も VAR=値として外す。
+# 外し損ねると、後ろの git を見落として黙って通すため）。
+# block-secrets.sh が「この断片は cd か git か」を見る前に使う。
 # 呼ぶたびにプロセスを複製しないよう、$( ) で受けずに変数へ入れる
 strip_cmd_prefix() {
-  local s=$1 word_re='^(then|do|else|elif|if|while|until|env|sudo|command|exec|nohup|time)([[:space:]]+|$)'
-  local timeout_re='^timeout[[:space:]]+[^[:space:]]+([[:space:]]+|$)' assign_re='^["'"'"']?[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
+  local s=$1 len after_timeout=0
   while :; do
     s=${s#"${s%%[![:space:]({!]*}"}   # 先頭の空白と ( { !
-    [[ $s =~ $word_re || $s =~ $timeout_re || $s =~ $assign_re ]] || break
-    s=${s:${#BASH_REMATCH[0]}}
+    [[ $s =~ $PREFIX_WORD_RE ]] || break
+    len=${#BASH_REMATCH[0]}
+    dequote "${BASH_REMATCH[1]}"
+    if ((after_timeout)); then
+      after_timeout=0                  # timeout の秒数
+    else
+      case $DEQUOTED in
+        timeout) after_timeout=1 ;;
+        then | do | else | elif | if | while | until | env | sudo | command | exec | nohup | time) ;;
+        *) [[ $DEQUOTED =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break ;;   # VAR=値でなければ、ここがコマンド名
+      esac
+    fi
+    s=${s:len}
   done
   STRIPPED=$s
 }

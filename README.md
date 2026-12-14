@@ -18,7 +18,7 @@ Claude Code のグローバル設定（`~/.claude/`）を複数マシン間で�
 | [tech-versions.md](tech-versions.md) | FW・ライブラリ・ランタイムの最新版リスト（週次自動更新） |
 | [tech-versions-sources.tsv](tech-versions-sources.tsv) | 上記の取得ソース定義 |
 | [guides/](guides/) | Claude が場面に応じて読む手引き（計画モードの手順・MCP の置き場所・並列化の手段・NG ワード・ML 開発）。どれをいつ読むかは CLAUDE.md の表 |
-| [hooks/](hooks/) | 各種イベントフック |
+| [hooks/](hooks/) | 各種イベントフック（`tests/hooks-test.sh` は安全フックの試験台本。フックを直したら流す） |
 | [commands/](commands/) | カスタムスラッシュコマンド |
 | [agents/](agents/) | カスタムサブエージェントの定義 |
 | [scripts/](scripts/) | メンテナンススクリプト（`lib/` は週次集計の部品） |
@@ -76,9 +76,8 @@ git clone https://github.com/OndaMasashi/.claude.git ~/.claude
 
 ## リポジトリの性質
 
-**private repo** 前提。理由:
+**public repo**（GitHub で公開）。公開のまま運用する（2026-12-14 決定）。
 
-- Windows ユーザー名・業務領域・内部プロジェクト名が各所に混入
+- Windows ユーザー名・業務領域・内部プロジェクト名が各所に含まれる（公開を承知のうえで載せている）
 - 絶対パス・マシン固有設定を含むため第三者が直接 clone しても動作しない
-
-public 化する場合は上記をサニタイズする必要がある。
+- 秘密情報（API キー・トークン・`.env`）は載せない。上の `.gitignore` で除外し、コミットと push の中身は `hooks/block-secrets.sh` が検査する
